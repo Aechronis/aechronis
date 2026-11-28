@@ -1,11 +1,13 @@
 package net.aechronis.nodes.listeners
 
 import net.aechronis.nodes.Nodes
+import net.aechronis.nodes.constants.isInteractiveBlock
 import net.aechronis.nodes.permissions.LandAccess
 import net.aechronis.nodes.permissions.LandAccessAction
 import net.aechronis.nodes.permissions.LandAccessDecision
 import net.aechronis.server.Server
 import net.aechronis.vanilla.commands.ADMIN_ADVENTURE
+import net.aechronis.vanilla.listeners.GhostBlockListener
 import net.minestom.server.coordinate.BlockVec
 import net.minestom.server.coordinate.Point
 import net.minestom.server.entity.EquipmentSlot
@@ -13,6 +15,7 @@ import net.minestom.server.entity.GameMode
 import net.minestom.server.entity.Player
 import net.minestom.server.event.entity.EntityTeleportEvent
 import net.minestom.server.event.item.EntityEquipEvent
+import net.minestom.server.event.player.PlayerBlockInteractEvent
 import net.minestom.server.event.player.PlayerChangeHeldSlotEvent
 import net.minestom.server.event.player.PlayerMoveEvent
 import net.minestom.server.event.player.PlayerSpawnEvent
@@ -101,7 +104,29 @@ object AdventureLandListener {
 
     private fun onSpawn(event: PlayerSpawnEvent) = update(event.player, event.player.position)
 
+    /**
+     * Swapping from a gun or ammo to a block and placing in the same tick beats the adventure switch:
+     * the client already predicted the block, and Minestom rolls an adventure placement back without a place event,
+     * so neither the placement cooldown nor the ghost block guard would run. Record both from the interact event,
+     * which still fires.
+     */
+    private fun onBlockInteract(event: PlayerBlockInteractEvent) {
+        val player = event.player
+        if (player.gameMode != GameMode.ADVENTURE || player.getTag(ADMIN_ADVENTURE) == true) return
+        if (player.instance !== Server.instance) return
+        val block = player.getItemInHand(event.hand).material().block() ?: return
+
+        // Right-clicking a chest or door opens it instead of placing, unless sneaking.
+        if (!player.isSneaking && isInteractiveBlock(event.block)) return
+
+        // A replaceable block (tall grass) is placed over, not beside.
+        val target = if (event.block.registry().isReplaceable()) event.blockPosition else event.blockPosition.relative(event.blockFace)
+        GhostBlockListener.record(player, target, block)
+        NodesBlockPlacementCooldownListener.apply(player, target.blockX(), target.blockZ())
+    }
+
     fun init() {
+        Nodes.eventNode.addListener(PlayerBlockInteractEvent::class.java, ::onBlockInteract)
         Nodes.eventNode.addListener(PlayerMoveEvent::class.java, ::onMove)
         Nodes.eventNode.addListener(EntityTeleportEvent::class.java, ::onTeleport)
         Nodes.eventNode.addListener(EntityEquipEvent::class.java, ::onEquip)

@@ -63,16 +63,27 @@ object GhostBlockListener {
 
     private fun onPlace(event: PlayerBlockPlaceEvent) {
         if (!event.isCancelled) return
+        record(event.player, event.blockPosition, event.block)
+    }
+
+    /**
+     * Guards [pos] against [player] walking into a block the client placed that the server did not.
+     * Placements the server refuses without a place event (adventure mode) must call this themselves.
+     */
+    fun record(
+        player: Player,
+        pos: Point,
+        block: Block,
+    ) {
         // Flying staff in creative or spectator are not the stackers this is for.
-        if (event.player.gameMode == GameMode.CREATIVE || event.player.gameMode == GameMode.SPECTATOR) return
-        val pos = event.blockPosition
+        if (player.gameMode == GameMode.CREATIVE || player.gameMode == GameMode.SPECTATOR) return
         // A solid block already there is real; the client has nothing to be wrong about.
-        val instance = event.player.instance ?: return
+        val instance = player.instance ?: return
         if (instance.getBlock(pos).registry().isSolid()) return
         val until = System.currentTimeMillis() + GUARD_MILLIS
-        val list = ghosts.getOrPut(event.player.uuid) { java.util.concurrent.CopyOnWriteArrayList() }
+        val list = ghosts.getOrPut(player.uuid) { java.util.concurrent.CopyOnWriteArrayList() }
         list.removeAll { it.until < System.currentTimeMillis() }
-        list.add(Ghost(instance, pos.blockX(), pos.blockY(), pos.blockZ(), event.block, until))
+        list.add(Ghost(instance, pos.blockX(), pos.blockY(), pos.blockZ(), block, until))
     }
 
     private fun onMove(event: PlayerMoveEvent) {
