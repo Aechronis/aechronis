@@ -43,6 +43,7 @@ import net.minestom.server.network.packet.server.SendablePacket
 import net.minestom.server.network.packet.server.ServerPacket
 import net.minestom.server.network.packet.server.play.EntityEquipmentPacket
 import net.minestom.server.network.packet.server.play.PlayerPositionAndLookPacket
+import net.minestom.server.network.packet.server.play.PlayerRotationPacket
 import net.minestom.server.network.packet.server.play.SetPlayerInventorySlotPacket
 import net.minestom.server.network.player.PlayerSocketConnection
 import net.minestom.server.particle.Particle
@@ -409,7 +410,7 @@ class Gun(
             val observers = player.viewers.filterTo(HashSet()) { it.isOnline && it.instance === instance && it !== player }
             val trailViewers = worldTrails.flatMapTo(HashSet()) { it.viewers }
             val recipients = observers + trailViewers + player
-            val kick = recoilPacket(aimingMultiplier)
+            val kick = recoilPacket(player, aimingMultiplier)
             var published = false
             try {
                 // Frame every complete bundle before publishing any of them. The
@@ -544,18 +545,26 @@ class Gun(
         player: Player,
         multiplier: Float = 1F,
     ) {
-        player.sendPacket(recoilPacket(multiplier))
+        player.sendPacket(recoilPacket(player, multiplier))
     }
 
-    private fun recoilPacket(multiplier: Float): PlayerPositionAndLookPacket =
-        PlayerPositionAndLookPacket(
+    private fun recoilPacket(
+        player: Player,
+        multiplier: Float,
+    ): ServerPacket {
+        val kick = -(Random.nextFloat() * (recoilMax - recoilMin) + recoilMin) * multiplier
+        // Mounted clients ignore a teleport but still answer it from their seat. Grim never matches
+        // that answer, and drops their look packets until they dismount.
+        if (player.vehicle != null) return PlayerRotationPacket(0F, true, kick, true)
+        return PlayerPositionAndLookPacket(
             -1,
             Pos.ZERO,
             Pos.ZERO,
             0F,
-            -(Random.nextFloat() * (recoilMax - recoilMin) + recoilMin) * multiplier,
+            kick,
             RelativeFlags.VIEW or RelativeFlags.COORD or RelativeFlags.DELTA_COORD,
         )
+    }
 }
 
 internal const val AIMING_REDUCTION_MULTIPLIER = 0.67F
