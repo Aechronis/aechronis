@@ -10,6 +10,7 @@ import net.aechronis.combat.utils.Mounts
 import net.aechronis.combat.utils.VehicleCameraDistance
 import net.aechronis.combat.utils.rotatePoint
 import net.aechronis.server.modules.ModuleScheduler
+import net.kyori.adventure.nbt.CompoundBinaryTag
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.ShadowColor
 import net.kyori.adventure.text.format.TextColor
@@ -26,6 +27,7 @@ import net.minestom.server.instance.Instance
 import net.minestom.server.instance.block.Block
 import net.minestom.server.item.ItemStack
 import net.minestom.server.item.Material
+import net.minestom.server.tag.Tag
 import net.minestom.server.timer.TaskSchedule
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -273,6 +275,7 @@ open class Vehicle(
                             val held = player.itemInMainHand
                             val entity = spawn(player, pos)
                             itemHealth(held)?.let { VehicleRegistry.runtime(entity)?.restore(it, null) }
+                            itemWeaponAmmo(held)?.let { restoreWeaponAmmo(entity, it) }
 
                             player.itemInMainHand =
                                 if (held.amount() <= 1) ItemStack.AIR else held.withAmount(held.amount() - 1)
@@ -337,7 +340,7 @@ open class Vehicle(
                     }
 
                     if (time <= 0) {
-                        val stack = toItemStack(VehicleRegistry.runtime(entity)?.health)
+                        val stack = packedItemStack(entity)
                         unload(entity)
                         if (!player.inventory.addItemStack(stack)) player.dropItem(stack)
                         Combat.playerStates[player]?.cancelPlacement()
@@ -370,6 +373,22 @@ open class Vehicle(
         val damage = item.get(DataComponents.DAMAGE) ?: return null
         // Scale by the item's own maximum so items survive a change to the vehicle's configured health.
         return maxHealth * (1f - damage.toFloat() / maxDamage)
+    }
+
+    /** The item a live vehicle packs into, keeping its health and the rounds left in its magazines. */
+    private fun packedItemStack(entity: Entity): ItemStack {
+        val stack = toItemStack(VehicleRegistry.runtime(entity)?.health)
+        // Fully loaded vehicles stay plain, stackable items; anything less would reload for free when placed again.
+        if (isFullyLoaded(entity)) return stack
+        val loaded = CompoundBinaryTag.builder()
+        snapshotWeaponAmmo(entity).forEach { (weapon, rounds) -> loaded.putInt(weapon, rounds) }
+        return stack.withTag(loadedAmmoTag, loaded.build())
+    }
+
+    /** The rounds per weapon stored on a picked-up vehicle item, or null for a fully loaded one. */
+    internal fun itemWeaponAmmo(item: ItemStack): Map<String, Int>? {
+        val loaded = item.getTag(loadedAmmoTag) as? CompoundBinaryTag ?: return null
+        return loaded.keySet().associateWith { loaded.getInt(it) }
     }
 
     private fun showProgress(
@@ -601,6 +620,9 @@ open class Vehicle(
         )
     }
 
+    /** Whether every magazine holds all its rounds, as on a newly placed vehicle. */
+    internal open fun isFullyLoaded(entity: Entity): Boolean = VehicleRegistry.runtime(entity)?.magazine?.isFull != false
+
     /** Stable weapon IDs allow saved ammunition to survive seat reordering or model changes. */
     internal open fun snapshotWeaponAmmo(entity: Entity): Map<String, Int> {
         val ammo = VehicleRegistry.runtime(entity)?.ammo ?: return emptyMap()
@@ -660,6 +682,7 @@ open class Vehicle(
     companion object {
         private const val CLEARANCE_EPSILON = 1.0e-7
         private val BLOCK_HITBOX = Hitbox(listOf(HitboxPart(Vec.ZERO, Vec(0.5))))
+        private val loadedAmmoTag = Tag.NBT("${Tags.NAMESPACE}:loaded-ammo")
 
         /** Ejects riders and removes every vehicle entity without triggering explosions. */
         @Synchronized

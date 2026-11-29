@@ -22,6 +22,8 @@ internal class VehicleMagazine(
     var nextShotAt: Long = 0L
         private set
 
+    val isFull: Boolean get() = ammo == capacity
+
     fun restoreAmmo(amount: Int) {
         ammo = amount.coerceIn(0, capacity)
     }

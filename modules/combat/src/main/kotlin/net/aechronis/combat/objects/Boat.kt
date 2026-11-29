@@ -328,6 +328,12 @@ open class Boat(
         return weapons[index] to mount.magazine.ammo
     }
 
+    override fun isFullyLoaded(entity: Entity): Boolean =
+        runtimes
+            ?.get(entity)
+            ?.mounts
+            ?.all { it.magazine.isFull } != false
+
     override fun snapshotWeaponAmmo(entity: Entity): Map<String, Int> =
         runtimes
             ?.get(entity)
