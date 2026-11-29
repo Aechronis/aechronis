@@ -250,6 +250,12 @@ internal class WarAttackRules(private val state: FlagWarState) {
             return true
         }
 
+        // a chunk held by another side is not a way in, whoever owns or occupies its territory:
+        // it has to be taken back first
+        if (neighborChunkOccupier !== null && !Town.areAllied(attacker, neighborChunkOccupier)) {
+            return false
+        }
+
         // neighbor is your town and occupier is friendly
         if (neighborTown === attacker) {
             if (neighborTerritoryOccupier === null) {
