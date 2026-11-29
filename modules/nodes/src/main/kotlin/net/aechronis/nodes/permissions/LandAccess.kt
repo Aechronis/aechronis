@@ -58,6 +58,8 @@ private class WorldLandAccessContext(
     override val interactiveBlock: Boolean get() = block == null || isInteractiveBlock(block)
     override val warzonePermission: Boolean?
         get() = warzoneTown?.let { hasTownPermissions(action.permission, it, checkNotNull(resident)) || onCapturingSide() }
+    override val capturePermission: Boolean?
+        get() = territoryChunk?.let { warHolder(checkNotNull(territory), it) }?.let { isOnWarSideOf(it, checkNotNull(resident)) }
     override val warAllowed: Boolean
         get() = territoryChunk?.let { hasWarPermissions(checkNotNull(resident), checkNotNull(territory), it) } == true
     override val plotPermission: Boolean?
@@ -170,6 +172,22 @@ private fun hasOccupierPermissions(perms: TownPermissions, town: Town, occupier:
  * territory.
  */
 internal fun warzoneOccupier(territory: Territory, territoryChunk: TerritoryChunk): Town? = if (Warzone.isActive(territory)) territoryChunk.occupier ?: territory.occupier else null
+
+/**
+ * The town holding a chunk during a global war: the chunk's occupier, otherwise its
+ * territory's. Held land is closed to every other side, so this is null while the
+ * chunk is being capped, when the capper and the holder may both act in it.
+ */
+private fun warHolder(territory: Territory, territoryChunk: TerritoryChunk): Town? = if (FlagWar.enabled && territoryChunk.attacker === null) territoryChunk.occupier ?: territory.occupier else null
+
+/** The holder's town and nation, and with extended war permissions its allies, act freely in the land it holds. */
+private fun isOnWarSideOf(holder: Town, resident: Resident): Boolean {
+    val residentTown = resident.town ?: return false
+    if (residentTown === holder) return true
+    val residentNation = residentTown.nation ?: return false
+    val holderNation = holder.nation ?: return false
+    return residentNation === holderNation || (Nodes.config.warPermissions && residentNation.allies.contains(holderNation))
+}
 
 // bypass permissions and allow all interaction in
 // captured chunks/territories during wartime

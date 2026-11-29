@@ -51,6 +51,9 @@ internal interface LandAccessContext {
 
     /** Null means there is no settled warzone occupier; false is a terminal denial. */
     val warzonePermission: Boolean?
+
+    /** Null means no town holds the land in a war, or the chunk is being capped; false is a terminal denial. */
+    val capturePermission: Boolean?
     val warAllowed: Boolean
     val plotPermission: Boolean?
     val townAllowed: Boolean
@@ -84,6 +87,10 @@ internal object LandAccessPolicy {
         context.warzonePermission?.let { allowed ->
             return if (allowed) checkProtectedChest(action, context) else action.denial
         }
+        // A captured chunk or territory is closed to everyone but the side holding it.
+        context.capturePermission?.let { allowed ->
+            return if (allowed) LandAccessDecision.ALLOW else action.denial
+        }
         if (context.warAllowed) return LandAccessDecision.ALLOW
 
         val plotPermission = context.plotPermission
@@ -93,7 +100,7 @@ internal object LandAccessPolicy {
         if (allowed) return checkProtectedChest(action, context)
 
         // Only the ordinary placement fallback accepts flags or applies a cooldown.
-        // Wilderness, warzone and explicit plot denials return without either exception.
+        // Wilderness, warzone, capture and explicit plot denials return without either exception.
         if (action == LandAccessAction.PLACE && plotPermission == null) {
             return if (context.flagPlacementAllowed) LandAccessDecision.ALLOW else LandAccessDecision.DENY_BUILD_WITH_COOLDOWN
         }
