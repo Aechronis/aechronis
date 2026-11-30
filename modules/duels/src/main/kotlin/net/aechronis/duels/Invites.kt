@@ -1,6 +1,7 @@
 package net.aechronis.duels
 
 import net.aechronis.combat.managers.CombatTags
+import net.aechronis.combat.managers.DeathCam
 import net.aechronis.server.modules.ModuleScheduler
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickEvent
@@ -40,6 +41,7 @@ object Invites {
             MatchManager.inMatch(p) -> "${p.username} is already in a match."
             SnapshotStore.exists(p.uuid) -> "${p.username} is still being restored."
             CombatTags.isInCombat(p) -> "${p.username} is in combat."
+            DeathCam.isActive(p) -> "${p.username} is respawning."
             else -> null
         }
 

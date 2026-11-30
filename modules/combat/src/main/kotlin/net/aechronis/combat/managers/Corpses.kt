@@ -2,14 +2,21 @@ package net.aechronis.combat.managers
 
 import net.aechronis.combat.listeners.CorpseListener
 import net.kyori.adventure.text.Component
+import net.minestom.server.collision.BoundingBox
 import net.minestom.server.component.DataComponents
+import net.minestom.server.coordinate.Pos
 import net.minestom.server.entity.EntityCreature
+import net.minestom.server.entity.EntityPose
+import net.minestom.server.entity.EntityType
 import net.minestom.server.entity.EquipmentSlot
 import net.minestom.server.entity.ItemEntity
 import net.minestom.server.entity.Player
+import net.minestom.server.entity.metadata.avatar.MannequinMeta
+import net.minestom.server.instance.Instance
 import net.minestom.server.inventory.Inventory
 import net.minestom.server.inventory.InventoryType
 import net.minestom.server.item.ItemStack
+import net.minestom.server.network.player.ResolvableProfile
 import java.time.Duration
 
 object Corpses {
@@ -17,6 +24,29 @@ object Corpses {
     private val corpses = mutableMapOf<Inventory, EntityCreature>()
 
     fun newLootInventory(deadName: String): Inventory = Inventory(InventoryType.CHEST_6_ROW, Component.text("$deadName's body"))
+
+    /** A mannequin of [player] that is not in the world yet. */
+    fun newBody(player: Player): EntityCreature {
+        val body = EntityCreature(EntityType.MANNEQUIN)
+        // A player without a skin of their own keeps the mannequin's default one.
+        player.skin?.let { skin ->
+            body.editEntityMeta(MannequinMeta::class.java) { meta ->
+                meta.profile = ResolvableProfile(skin)
+            }
+        }
+        return body
+    }
+
+    /** Lays [body] down at [position], where nothing can hit it. */
+    fun lay(
+        body: EntityCreature,
+        instance: Instance,
+        position: Pos,
+    ) {
+        body.setInstance(instance, position)
+        body.boundingBox = BoundingBox(0.0, 0.0, 0.0)
+        body.pose = EntityPose.SWIMMING
+    }
 
     fun register(
         corpse: EntityCreature,

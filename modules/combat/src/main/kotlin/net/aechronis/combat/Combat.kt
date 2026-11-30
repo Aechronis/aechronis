@@ -22,6 +22,7 @@ import net.aechronis.combat.listeners.VehicleListener
 import net.aechronis.combat.listeners.WeaponLoreListener
 import net.aechronis.combat.managers.CombatTags
 import net.aechronis.combat.managers.Corpses
+import net.aechronis.combat.managers.DeathCam
 import net.aechronis.combat.objects.Hat
 import net.aechronis.combat.objects.Hitbox
 import net.aechronis.combat.objects.Item
@@ -247,6 +248,7 @@ object Combat {
                 MeleeListener.init()
                 FallDistanceListener.init()
                 PlayerDeathListener.init()
+                DeathCam.init()
                 Corpses.init()
                 CombatTags.init()
                 PlayerDisconnectListener.init()
@@ -302,6 +304,7 @@ object Combat {
         val failures = ArrayList<Throwable>()
 
         cleanup(failures, "task cancellation") { playerStates.cancelActions() }
+        cleanup(failures, "death cams") { DeathCam.shutdown() }
         cleanup(failures, "corpse loot") { Corpses.shutdown() }
         cleanup(failures, "combat tags") { CombatTags.shutdown() }
         cleanup(failures, "projectile removal") { Projectile.shutdown() }

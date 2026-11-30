@@ -2,19 +2,16 @@ package net.aechronis.combat.listeners
 
 import net.aechronis.combat.Combat
 import net.aechronis.combat.managers.Corpses
+import net.aechronis.combat.managers.DeathCam
 import net.aechronis.server.modules.ModuleScheduler
-import net.minestom.server.collision.BoundingBox
 import net.minestom.server.entity.EntityCreature
-import net.minestom.server.entity.EntityPose
 import net.minestom.server.entity.EntityType
 import net.minestom.server.entity.PlayerHand
-import net.minestom.server.entity.metadata.avatar.MannequinMeta
 import net.minestom.server.event.entity.EntityAttackEvent
 import net.minestom.server.event.inventory.InventoryItemChangeEvent
 import net.minestom.server.event.player.PlayerDeathEvent
 import net.minestom.server.event.player.PlayerEntityInteractEvent
 import net.minestom.server.inventory.Inventory
-import net.minestom.server.network.player.ResolvableProfile
 import net.minestom.server.timer.TaskSchedule
 import net.minestom.server.utils.inventory.PlayerInventoryUtils
 
@@ -52,10 +49,7 @@ object CorpseListener {
         val cursorItem = player.inventory.cursorItem
         if (cursorItem.isAir && lootSlots.all { player.inventory.getItemStack(it).isAir }) return
 
-        val corpse = EntityCreature(EntityType.MANNEQUIN)
-        corpse.editEntityMeta(MannequinMeta::class.java) { meta ->
-            meta.profile = ResolvableProfile(player.skin)
-        }
+        val corpse = Corpses.newBody(player)
 
         val loot = Corpses.newLootInventory(player.username)
         for (slot in lootSlots) {
@@ -67,9 +61,8 @@ object CorpseListener {
         Corpses.register(corpse, loot)
         player.inventory.clear()
 
-        corpse.setInstance(instance, player.position)
-        corpse.boundingBox = BoundingBox(0.0, 0.0, 0.0)
-        corpse.pose = EntityPose.SWIMMING
+        Corpses.lay(corpse, instance, player.position)
+        DeathCam.watchBody(player, corpse)
 
         val attacker = player.lastDamageSource?.attacker
         if (attacker != null) {

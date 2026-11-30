@@ -302,7 +302,7 @@ internal fun firstProjectileImpact(
         ray.firstEntity(
             instance.entities
                 .filterIsInstance<LivingEntity>()
-                .filter { it !in ignoredEntities },
+                .filter { !it.isDead && it !in ignoredEntities },
         )
     val vehicleHit = firstVehicleImpact(ray, instance, ignoredEntities)
     return selectProjectileImpact(blockHit, entityHit, vehicleHit)

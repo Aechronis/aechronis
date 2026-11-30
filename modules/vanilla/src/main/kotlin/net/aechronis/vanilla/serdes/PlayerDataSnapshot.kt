@@ -1,5 +1,6 @@
 package net.aechronis.vanilla.serdes
 
+import net.aechronis.combat.managers.DeathCam
 import net.aechronis.vanilla.managers.Commands
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.entity.GameMode
@@ -23,20 +24,24 @@ class PlayerDataSnapshot private constructor(
     val cursorItem: ItemStack,
 ) {
     companion object {
-        fun capture(player: Player): PlayerDataSnapshot =
-            PlayerDataSnapshot(
+        fun capture(player: Player): PlayerDataSnapshot {
+            // A player watching their body is still dead where they fell. Saved like that, a quit or a
+            // crash would have them die a second time as they join.
+            val respawned = DeathCam.respawned(player)
+            return PlayerDataSnapshot(
                 uuid = player.uuid,
-                health = player.health,
-                food = player.food,
-                foodSaturation = player.foodSaturation,
+                health = respawned?.health ?: player.health,
+                food = respawned?.food ?: player.food,
+                foodSaturation = respawned?.foodSaturation ?: player.foodSaturation,
                 gameMode = player.gameMode,
                 allowFlying = player.isAllowFlying,
                 flying = player.isFlying,
-                position = player.position,
+                position = respawned?.position ?: player.position,
                 inventory = captureInventory(player.inventory),
                 enderChest = captureInventory(Commands.getEnderChest(player)),
                 cursorItem = player.inventory.cursorItem,
             )
+        }
 
         // ItemStack and Pos are immutable Minestom values; only the slot collection needs copying.
         private fun captureInventory(inventory: AbstractInventory): List<ItemStack> =
