@@ -10,6 +10,7 @@ import net.minestom.server.entity.EntityType
 import net.minestom.server.entity.GameMode
 import net.minestom.server.entity.Player
 import net.minestom.server.event.entity.EntityAttackEvent
+import net.minestom.server.event.player.PlayerDeathEvent
 import net.minestom.server.event.player.PlayerEntityInteractEvent
 import net.minestom.server.event.player.PlayerInputEvent
 import net.minestom.server.event.player.PlayerUseItemEvent
@@ -135,6 +136,16 @@ object BoatListener {
         boat.removePassenger(player)
     }
 
+    // Minestom leaves the dead seated. A seated client ignores the teleport that respawns it, and
+    // Grim sends a player it still counts as seated back to the boat.
+    fun onDeath(event: PlayerDeathEvent) {
+        val player = event.player
+        val boat = player.vehicle ?: return
+        if (boat.entityType !in boatEntityTypes) return
+
+        boat.removePassenger(player)
+    }
+
     internal fun entityType(material: Material): EntityType? = boatTypes[material]
 
     internal fun findWaterPlacementPosition(
@@ -191,5 +202,6 @@ object BoatListener {
         Vanilla.eventNode.addListener(PlayerEntityInteractEvent::class.java, BoatListener::onInteract)
         Vanilla.eventNode.addListener(EntityAttackEvent::class.java, BoatListener::onAttack)
         Vanilla.eventNode.addListener(PlayerInputEvent::class.java, BoatListener::onInput)
+        Vanilla.eventNode.addListener(PlayerDeathEvent::class.java, BoatListener::onDeath)
     }
 }
