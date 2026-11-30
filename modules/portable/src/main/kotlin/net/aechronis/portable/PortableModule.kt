@@ -9,7 +9,7 @@ import net.aechronis.vanilla.Vanilla
 
 class PortableModule : AechronisModule {
     override val id = "portable"
-    override val dependencies = setOf("utils", "vanilla")
+    override val dependencies = setOf("utils", "vanilla", "combat")
 
     override fun initialize(context: ModuleContext) {
         ModuleCommands.register(EnderChest())
