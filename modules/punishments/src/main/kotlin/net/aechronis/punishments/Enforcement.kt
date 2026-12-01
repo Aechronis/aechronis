@@ -22,6 +22,9 @@ internal object Enforcement {
     /** Mute expiry per online player; [Long.MAX_VALUE] is permanent. */
     private val mutes = ConcurrentHashMap<UUID, Long>()
 
+    /** When each player last logged in, so staff see the chat of that session. Kept after logout for late punishments. */
+    val joinedAt = ConcurrentHashMap<UUID, Long>()
+
     fun onPreLogin(event: AsyncPlayerPreLoginEvent) {
         val profile = event.gameProfile
         val ip = (event.connection.remoteAddress as? InetSocketAddress)?.address?.hostAddress
@@ -34,6 +37,7 @@ internal object Enforcement {
                 return
             }
             repository.remember(profile.uuid(), profile.name(), ip)
+            joinedAt[profile.uuid()] = System.currentTimeMillis()
             setMute(profile.uuid(), active)
         } catch (error: Exception) {
             // Failing open keeps the server joinable if the database breaks; the error is loud.
@@ -52,7 +56,11 @@ internal object Enforcement {
             event.isCancelled = true
             return
         }
-        if (muted(event.player)) event.isCancelled = true else Evidence.heard(event.player.uuid, event.rawMessage)
+        if (Freeze.isFrozen(event.player.uuid)) {
+            Freeze.block(event)
+        } else if (muted(event.player)) {
+            event.isCancelled = true
+        }
     }
 
     fun onCommand(event: PlayerCommandEvent) {
@@ -61,7 +69,11 @@ internal object Enforcement {
                 .trimStart('/')
                 .substringBefore(' ')
                 .lowercase()
-        if (name in MESSAGE_COMMANDS && muted(event.player)) event.isCancelled = true
+        if (Freeze.isFrozen(event.player.uuid)) {
+            Freeze.block(event)
+        } else if (name in MESSAGE_COMMANDS && muted(event.player)) {
+            event.isCancelled = true
+        }
     }
 
     private fun muted(player: Player): Boolean {
@@ -102,6 +114,7 @@ internal object Enforcement {
         val connections = MinecraftServer.getConnectionManager()
         records.forEach { record ->
             val player = connections.getOnlinePlayerByUuid(record.uuid)
+            if (record.type != Type.WARN) Freeze.lift(record.uuid)
             when {
                 record.type == Type.IP_BAN && ip != null -> {
                     connections.onlinePlayers

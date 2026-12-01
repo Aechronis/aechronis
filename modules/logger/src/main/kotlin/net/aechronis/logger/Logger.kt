@@ -4,6 +4,7 @@ import net.aechronis.logger.commands.LoggerCommand
 import net.aechronis.logger.commands.playerInspectMode
 import net.aechronis.logger.db.Database
 import net.aechronis.logger.listeners.BlockListener
+import net.aechronis.logger.listeners.ChatListener
 import net.aechronis.logger.listeners.InventoryListener
 import net.aechronis.logger.listeners.InventorySnapshotListener
 import net.aechronis.logger.listeners.LootListener
@@ -113,6 +114,7 @@ object Logger {
 
             measure("Listeners") {
                 BlockListener.init()
+                ChatListener.init()
                 WorldEditListener.init()
                 InventoryListener.init()
                 InventorySnapshotListener.init()
@@ -188,6 +190,7 @@ object Logger {
             }
         }
         cleanup(BlockListener::close)
+        cleanup(ChatListener::close)
         cleanup(LootListener::close)
         cleanup(SnapshotViewer::close)
         cleanup(VanillaStorage::close)

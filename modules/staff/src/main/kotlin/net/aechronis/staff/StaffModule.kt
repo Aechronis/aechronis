@@ -7,19 +7,21 @@ import net.aechronis.staff.commands.Broadcast
 import net.aechronis.staff.commands.InventorySee
 import net.aechronis.staff.managers.InventoryViews
 import net.aechronis.staff.managers.Shutdown
+import net.aechronis.staff.managers.StaffModeHud
 import net.aechronis.staff.managers.Vanish
 import net.aechronis.staff.commands.Shutdown as ShutdownCommand
 import net.aechronis.staff.commands.Vanish as VanishCommand
 
 class StaffModule : AechronisModule {
     override val id = "staff"
-    override val dependencies = setOf("utils", "vanilla")
+    override val dependencies = setOf("utils", "vanilla", "luckperms")
 
     override fun initialize(context: ModuleContext) {
         Shutdown.configure(context::shutdownServer)
         Vanish.init(context)
         Vanish.restoreTransientState(context.peekTransientState(VANISH_STATE_KEY))
         InventoryViews.init()
+        StaffModeHud.init()
         ModuleCommands.register(Broadcast(), VanishCommand(), InventorySee(), ShutdownCommand())
     }
 
@@ -32,6 +34,7 @@ class StaffModule : AechronisModule {
     }
 
     override fun shutdown(context: ModuleContext) {
+        StaffModeHud.shutdown()
         InventoryViews.closeAll()
         Vanish.shutdown()
     }

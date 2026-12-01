@@ -13,16 +13,25 @@ import net.minestom.server.inventory.InventoryType
 import net.minestom.server.item.ItemStack
 import net.minestom.server.item.Material
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * The `/punish <player>` menu: category, then infraction row, then apply or remove a strike. Applying asks in chat for
- * the #evidence link, then picks lengths within the sheet's range and the anonymous, silent, custom message and
- * incomplete options.
+ * The `/punish <player>` menu: category, then infraction row, then apply or remove a strike. Applying a chat strike
+ * opens the player's logged chat of this session to pick evidence from; any other row asks in chat for the #evidence
+ * link. Then it picks lengths within the sheet's range and the anonymous, silent, custom message and incomplete
+ * options. A chat strike asks for an optional #evidence link once it is applied.
  */
 internal object PunishMenu {
     private const val PROMPT_TIMEOUT_MS = 120_000L
+    private const val CHAT_PER_PAGE = 45
+    private const val CHAT_LIMIT = 500
+    private const val EVIDENCE_LIMIT = 3900
+    private const val DEFAULT_SESSION_MS = 6 * 3_600_000L
+    private val CHAT_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss 'UTC'").withZone(ZoneOffset.UTC)
     private val EVIDENCE_LINK = Regex("""https://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/channels/(\d+)/(\d+)/(\d+)""")
 
     private class Button(
@@ -49,6 +58,9 @@ internal object PunishMenu {
         var steps: List<Step> = emptyList()
         var durations: MutableList<Duration?> = mutableListOf()
         var evidence: String? = null
+        var chat: List<ChatLine> = emptyList()
+        var selected: MutableSet<Int> = mutableSetOf()
+        var page = 0
         var reason: String? = null
         var anonymous = false
         var silent = false
@@ -81,7 +93,48 @@ internal object PunishMenu {
                     }
                 slot to Button(item(icon(category), category.label, lore)) { rows(session, category) }
             }
-        show(session, "Punish ${session.target.name}", 3, buttons)
+        val ipBan =
+            if (session.target.lastIp != null && PunishPerms.canIpBan(session.staff.uuid)) {
+                mapOf(
+                    26 to
+                        Button(
+                            item(
+                                Material.ENDER_EYE,
+                                "IP ban only",
+                                listOf("Bans their IP and account with one record.", "No strike and no extra ban."),
+                            ),
+                        ) { ipBan(session) },
+                )
+            } else {
+                emptyMap()
+            }
+        show(session, "Punish ${session.target.name}", 3, buttons + ipBan)
+    }
+
+    private fun ipBan(session: Session) {
+        if (!PunishPerms.canIpBan(session.staff.uuid)) return
+        ask(session, "Type the reason players on ${session.target.name}'s IP see, or type cancel.") { text ->
+            end(session)
+            if (!PunishPerms.canIpBan(session.staff.uuid)) return@ask true
+            val staff = session.staff
+            val reason = text.trim().take(512).ifEmpty { "IP ban" }
+            async {
+                try {
+                    val records = Punishments.ipBan(session.target, reason, staff.staff())
+                    if (records ==
+                        null
+                    ) {
+                        staff.fail("${session.target.name} has no known IP.")
+                    } else {
+                        staff.info("${session.target.name}: IP banned.")
+                    }
+                } catch (error: Exception) {
+                    staff.fail("IP ban failed: ${error.message}")
+                    System.err.println("[Punishments] IP ban failed: $error")
+                }
+            }
+            true
+        }
     }
 
     private fun rows(
@@ -135,6 +188,13 @@ internal object PunishMenu {
         session.steps = row.level(session.strikes[row] ?: 0)
         session.durations = session.steps.map { if (it.ranged) middle(it) else it.min }.toMutableList()
         session.incomplete = false
+        session.evidence = null
+        session.selected = mutableSetOf()
+        session.page = 0
+        if (row.category == Category.CHAT) {
+            loadChat(session)
+            return
+        }
         ask(session, "Paste the #evidence message link for this punishment, or type cancel.") { text ->
             val link = evidenceLink(text)
             if (link == null) {
@@ -144,10 +204,102 @@ internal object PunishMenu {
             session.evidence = link
             // The answer itself is kept out of chat, so confirm it to the staff member only.
             session.staff.info("Evidence: $link")
-            if (session.steps.any { it.ranged }) lengths(session) else options(session)
+            next(session)
             true
         }
     }
+
+    private fun next(session: Session) = if (session.steps.any { it.ranged }) lengths(session) else options(session)
+
+    /** Where Back goes from the length or options screen. */
+    private fun backToStart(session: Session) =
+        if (session.infraction?.category == Category.CHAT) chatLogs(session) else rows(session, session.infraction!!.category)
+
+    /** Loads the target's logged chat since they joined, off the tick thread, then opens the picker. */
+    private fun loadChat(session: Session) {
+        val staff = session.staff
+        val uuid = session.target.uuid
+        async {
+            val since = Enforcement.joinedAt[uuid] ?: (System.currentTimeMillis() - DEFAULT_SESSION_MS)
+            val lines =
+                try {
+                    Punishments.chatLookup?.invoke(uuid, since).orEmpty()
+                } catch (error: Exception) {
+                    System.err.println("[Punishments] Chat lookup failed: $error")
+                    emptyList()
+                }
+            ModuleScheduler.scheduleNextTick {
+                if (!staff.isOnline || sessions[staff.uuid] !== session) return@scheduleNextTick
+                session.chat = lines.take(CHAT_LIMIT)
+                chatLogs(session)
+            }
+        }
+    }
+
+    private fun chatLogs(session: Session) {
+        val pages = maxOf(1, (session.chat.size + CHAT_PER_PAGE - 1) / CHAT_PER_PAGE)
+        session.page = session.page.coerceIn(0, pages - 1)
+        val page = session.page
+        val buttons = mutableMapOf<Int, Button>()
+        session.chat.withIndex().drop(page * CHAT_PER_PAGE).take(CHAT_PER_PAGE).forEachIndexed { slot, (index, line) ->
+            val on = index in session.selected
+            val lore =
+                line.text.chunked(40).take(8) +
+                    listOf("", CHAT_TIME.format(Instant.ofEpochMilli(line.at)), "Click to ${if (on) "deselect" else "select"}")
+            buttons[slot] =
+                Button(item(if (on) Material.LIME_DYE else Material.PAPER, "${if (on) "[x] " else ""}${line.text.take(60)}", lore)) {
+                    if (!session.selected.remove(index)) {
+                        if ((chatEvidence(session, session.selected + index)?.length ?: 0) > EVIDENCE_LIMIT) {
+                            session.staff.fail("That's too much chat to attach as evidence. Deselect a line first.")
+                        } else {
+                            session.selected += index
+                        }
+                    }
+                    chatLogs(session)
+                }
+        }
+        buttons[45] = Button(item(Material.ARROW, "Back", emptyList())) { rows(session, Category.CHAT) }
+        if (page > 0) {
+            buttons[48] =
+                Button(item(Material.SPECTRAL_ARROW, "Previous page", emptyList())) {
+                    session.page--
+                    chatLogs(session)
+                }
+        }
+        buttons[49] =
+            Button(
+                item(
+                    Material.EMERALD,
+                    "Continue",
+                    listOf("${session.selected.size} message(s) attached as evidence", "Newest messages first"),
+                ),
+            ) { next(session) }
+        if (page < pages - 1) {
+            buttons[50] =
+                Button(item(Material.SPECTRAL_ARROW, "Next page", emptyList())) {
+                    session.page++
+                    chatLogs(session)
+                }
+        }
+        buttons[53] =
+            Button(item(Material.BARRIER, "Clear selection", emptyList())) {
+                session.selected.clear()
+                chatLogs(session)
+            }
+        val name = session.target.name
+        show(session, if (session.chat.isEmpty()) "No chat logged for $name" else "$name's chat (${page + 1}/$pages)", 6, buttons)
+    }
+
+    /** The selected chat lines, oldest first, as the evidence text; null when none are selected. */
+    private fun chatEvidence(
+        session: Session,
+        selected: Set<Int> = session.selected,
+    ): String? =
+        selected
+            .sortedDescending()
+            .mapNotNull { session.chat.getOrNull(it) }
+            .joinToString("\n") { "[${CHAT_TIME.format(Instant.ofEpochMilli(it.at))}] ${session.target.name}: ${it.text}" }
+            .ifEmpty { null }
 
     private fun lengths(session: Session) {
         val buttons = mutableMapOf<Int, Button>()
@@ -165,7 +317,7 @@ internal object PunishMenu {
             buttons[row * 9 + 6] =
                 Button(item(Material.LIME_STAINED_GLASS_PANE, "+${formatDuration(unit)}", listOf(range))) { change(unit) }
         }
-        buttons[18] = Button(item(Material.ARROW, "Back", emptyList())) { rows(session, session.infraction!!.category) }
+        buttons[18] = Button(item(Material.ARROW, "Back", emptyList())) { backToStart(session) }
         buttons[22] = Button(item(Material.EMERALD, "Continue", emptyList())) { options(session) }
         show(session, "Length", 3, buttons)
     }
@@ -197,7 +349,7 @@ internal object PunishMenu {
                     },
                 18 to
                     Button(item(Material.ARROW, "Back", emptyList())) {
-                        if (session.steps.any { it.ranged }) lengths(session) else rows(session, row.category)
+                        if (session.steps.any { it.ranged }) lengths(session) else backToStart(session)
                     },
                 22 to Button(item(Material.EMERALD_BLOCK, "Confirm", summary(session))) { confirm(session) },
             )
@@ -214,14 +366,19 @@ internal object PunishMenu {
         listOf(
             "${session.target.name}: ${session.infraction!!.label}",
             actions(session).joinToString(" + ") { it.describe() },
-            "Evidence: ${session.evidence}",
+            if (session.infraction?.category == Category.CHAT) {
+                "Chat evidence: ${session.selected.size} message(s)"
+            } else {
+                "Evidence: ${session.evidence}"
+            },
         )
 
     private fun actions(session: Session): List<Action> = session.steps.mapIndexed { index, step -> step.action(session.durations[index]) }
 
     private fun confirm(session: Session) {
         val row = session.infraction ?: return
-        val evidence = session.evidence ?: return
+        val chat = row.category == Category.CHAT
+        val evidence = if (chat) chatEvidence(session) else session.evidence ?: return
         if (!PunishPerms.allowed(session.staff.uuid, row.category)) return
         end(session)
         val staff = session.staff
@@ -239,10 +396,49 @@ internal object PunishMenu {
                         " + ",
                     ) { describe(it) }} (${row.label}, strike ${records.first().strike})",
                 )
-                Evidence.offer(staff, records)
+                if (chat) offerLink(session, records.first().offence)
             } catch (error: Exception) {
                 staff.fail("Punishment failed: ${error.message}")
                 System.err.println("[Punishments] Punish failed: $error")
+            }
+        }
+    }
+
+    /** After a chat punishment: asks for an optional #evidence link and adds it to the offence. */
+    private fun offerLink(
+        old: Session,
+        offence: String,
+    ) {
+        val staff = old.staff
+        ModuleScheduler.scheduleNextTick {
+            if (!staff.isOnline) return@scheduleNextTick
+            if (sessions[staff.uuid] != null) {
+                staff.info("Skipped the evidence link prompt because another menu is open. Add it later with /evidence <record> <link>.")
+                return@scheduleNextTick
+            }
+            val session = Session(staff, old.target, old.strikes)
+            sessions[staff.uuid] = session
+            ask(session, "Optionally paste a #evidence message link for this punishment, or type skip.") { text ->
+                if (text.trim().equals("skip", true)) {
+                    end(session)
+                    staff.info("Skipped.")
+                    return@ask true
+                }
+                val link = evidenceLink(text)
+                if (link == null) {
+                    staff.fail("That isn't a link to a message in the #evidence channel. Paste it again, or type skip.")
+                    return@ask false
+                }
+                end(session)
+                async {
+                    try {
+                        Punishments.addEvidence(offence, link)
+                        staff.info("Added the evidence link.")
+                    } catch (error: Exception) {
+                        staff.fail("Adding the link failed: ${error.message}")
+                    }
+                }
+                true
             }
         }
     }

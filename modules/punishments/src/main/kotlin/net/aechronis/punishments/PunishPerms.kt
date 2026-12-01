@@ -30,7 +30,16 @@ object PunishPerms {
     /** Admin: `/newiter`. */
     const val ADMIN = "punishments.admin"
 
-    val all = listOf(CHAT, HISTORY, PUNISH, STRIKES, ALTS, BLACKLIST, ADMIN)
+    /** Mod: `/punishfreeze` (also granted by [PUNISH]). Grant it alone to give a rank only the freeze. */
+    const val FREEZE = "punishments.freeze"
+
+    /** Mod: the "IP ban only" button in `/punish` (also granted by [PUNISH]). */
+    const val IP_BAN = "punishments.ipban"
+
+    /** Admin: `/blacklist player add` (also granted by [BLACKLIST]). */
+    const val BLACKLIST_PLAYER = "punishments.blacklist.player"
+
+    val all = listOf(CHAT, HISTORY, PUNISH, STRIKES, ALTS, BLACKLIST, ADMIN, FREEZE, IP_BAN, BLACKLIST_PLAYER)
 
     fun register() = ModulePermissions.register(*all.toTypedArray())
 
@@ -44,6 +53,10 @@ object PunishPerms {
         uuid: UUID?,
         category: Category,
     ): Boolean = any(uuid, category.permissions)
+
+    fun canFreeze(uuid: UUID?): Boolean = any(uuid, listOf(FREEZE, PUNISH))
+
+    fun canIpBan(uuid: UUID?): Boolean = any(uuid, listOf(IP_BAN, PUNISH))
 
     fun canOpenMenu(uuid: UUID?): Boolean = any(uuid, listOf(CHAT, PUNISH, BLACKLIST))
 }

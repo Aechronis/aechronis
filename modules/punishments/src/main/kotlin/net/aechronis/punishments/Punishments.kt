@@ -91,11 +91,17 @@ data class Notice(
 
 /** What staff picked in the `/punish` menu besides the lengths. */
 data class PunishOptions(
-    val evidence: String,
+    val evidence: String? = null,
     val reason: String? = null,
     val anonymous: Boolean = false,
     val silent: Boolean = false,
     val incomplete: Boolean = false,
+)
+
+/** One logged chat line of a player. */
+data class ChatLine(
+    val at: Long,
+    val text: String,
 )
 
 internal data class KnownPlayer(
@@ -116,6 +122,10 @@ object Punishments {
     @Volatile
     var discordLookup: ((UUID) -> DiscordInfo?)? = null
 
+    /** Set by the logger module: a player's chat since a time in epoch millis, newest first. Blocking. */
+    @Volatile
+    var chatLookup: ((UUID, Long) -> List<ChatLine>)? = null
+
     internal lateinit var repository: PunishmentRepository
 
     /** Commands that work without a connected player, so the discord module can expose them. */
@@ -125,6 +135,7 @@ object Punishments {
     val commandTasks = ThreadLocal<MutableList<CompletableFuture<*>>>()
 
     private val http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
+    private const val DEFAULT_REASON = "No reason given"
     private val NAME = Regex("[A-Za-z0-9_]{1,16}")
 
     internal fun discord(uuid: UUID): DiscordInfo? =
@@ -202,20 +213,34 @@ object Punishments {
         if (current != expectedStrikes) return emptyList()
         val strike = current + 1
         // An IP ban needs an IP; a never-joined ban evader just gets the iteration ban.
-        val applied = actions.filter { it.type != Type.IP_BAN || target.lastIp != null }
+        val applied = withIpBan(actions, target)
         val records = apply(target, applied, infraction, options, staff, strike)
         repository.addStrikes(target.uuid, infraction, 1)
         if (!options.silent) broadcast(target.name, applied, infraction, records.first().publicStaff)
         return records
     }
 
+    /** Iteration bans and blacklists also ban the IP, the only bans that do. Without a known IP the account alone is banned. */
+    private fun withIpBan(
+        actions: List<Action>,
+        target: KnownPlayer,
+    ): List<Action> {
+        val ip = target.lastIp != null
+        val wide = actions.any { it.type == Type.ITERATION_BAN || it.type == Type.BLACKLIST }
+        return when {
+            !ip -> actions.filter { it.type != Type.IP_BAN }
+            wide && actions.none { it.type == Type.IP_BAN } -> actions + Action(Type.IP_BAN)
+            else -> actions
+        }
+    }
+
     private fun apply(
         target: KnownPlayer,
         actions: List<Action>,
-        infraction: Infraction,
+        infraction: Infraction?,
         options: PunishOptions,
         staff: Staff,
-        strike: Int,
+        strike: Int?,
     ): List<Record> {
         val now = System.currentTimeMillis()
         val offence = UUID.randomUUID().toString()
@@ -229,7 +254,7 @@ object Punishments {
                     name = target.name,
                     type = action.type,
                     infraction = infraction,
-                    reason = options.reason?.trim()?.ifEmpty { null } ?: infraction.label,
+                    reason = options.reason?.trim()?.ifEmpty { null } ?: infraction?.label ?: DEFAULT_REASON,
                     staffUuid = staff.uuid,
                     staffName = staff.name,
                     createdAt = now,
@@ -239,7 +264,7 @@ object Punishments {
                     strike = strike,
                     anonymous = options.anonymous,
                     silent = options.silent,
-                    incomplete = options.incomplete && infraction.incompletable,
+                    incomplete = options.incomplete && infraction?.incompletable == true,
                 )
             }
         repository.know(target.uuid, target.name)
@@ -247,6 +272,35 @@ object Punishments {
         Enforcement.issued(records, target.lastIp)
         notifyListeners(records)
         return records
+    }
+
+    /** `/blacklist player add`: blacklists [target] with no strike and no menu. Null if already blacklisted. Blocking. */
+    @Synchronized
+    internal fun blacklist(
+        target: KnownPlayer,
+        reason: String,
+        staff: Staff,
+    ): List<Record>? {
+        if (repository.active(target.uuid).any { it.type == Type.BLACKLIST }) return null
+        return apply(
+            target,
+            withIpBan(listOf(Action(Type.BLACKLIST)), target),
+            Infraction.ADMIN_BLACKLIST,
+            PunishOptions(reason = reason),
+            staff,
+            null,
+        )
+    }
+
+    /** Bans [target]'s IP and account with one record: no strike, no extra ban. Null if the IP is unknown. Blocking. */
+    @Synchronized
+    internal fun ipBan(
+        target: KnownPlayer,
+        reason: String,
+        staff: Staff,
+    ): List<Record>? {
+        if (target.lastIp == null) return null
+        return apply(target, listOf(Action(Type.IP_BAN)), null, PunishOptions(reason = reason, silent = true), staff, null)
     }
 
     /** Removes the newest unlifted punishment in [infraction], if any, and one strike. Blocking. */

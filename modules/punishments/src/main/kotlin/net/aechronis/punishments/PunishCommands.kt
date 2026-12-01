@@ -159,12 +159,23 @@ class AltsCommand : Command("alts", PunishPerms.ALTS) {
     }
 }
 
-/** Blacklisted groups, by name only; their players aren't tracked. Players are blacklisted through `/punish`. */
+/** Blacklisted groups, by name only (their players aren't tracked), and `player add` to blacklist a player without `/punish`. */
 class BlacklistCommand : Command("blacklist", PunishPerms.BLACKLIST) {
+    // `player add` has its own node, but the admin node covers everything.
+    override fun hasPermission(
+        player: Player,
+        permission: String?,
+    ): Boolean = super.hasPermission(player, permission) || super.hasPermission(player, PunishPerms.BLACKLIST)
+
     init {
         val group = ArgumentType.Literal("group")
         val groupName = ArgumentType.Word("group-name")
-        setSenderDefaultExecutor { sender, _ -> sender.info("/blacklist group add <name> [reason] | remove <name>") }
+        setSenderDefaultExecutor {
+            sender,
+            _,
+            ->
+            sender.info("/blacklist player add <player> [reason] | group add <name> [reason] | group remove <name>")
+        }
 
         val addGroup = { sender: CommandSender, context: CommandContext ->
             val name = context[groupName]
@@ -178,6 +189,19 @@ class BlacklistCommand : Command("blacklist", PunishPerms.BLACKLIST) {
             }
             Unit
         }
+        val player = ArgumentType.Literal("player")
+        val blacklistTarget =
+            net.aechronis.vanilla.commands.PlayerTargets
+                .argument("name")
+        val addPlayer = { sender: CommandSender, context: CommandContext ->
+            sender.withTarget(context[blacklistTarget]) { known ->
+                val records = Punishments.blacklist(known, context.reason("Blacklisted"), sender.staff())
+                if (records == null) sender.fail("${known.name} is already blacklisted.") else sender.info("Blacklisted ${known.name}.")
+            }
+        }
+        addSenderSyntax(PunishPerms.BLACKLIST_PLAYER, addPlayer, player, ArgumentType.Literal("add"), blacklistTarget)
+        addSenderSyntax(PunishPerms.BLACKLIST_PLAYER, addPlayer, player, ArgumentType.Literal("add"), blacklistTarget, reasonArg)
+
         addSenderSyntax(addGroup, group, ArgumentType.Literal("add"), groupName)
         addSenderSyntax(addGroup, group, ArgumentType.Literal("add"), groupName, reasonArg)
 

@@ -12,12 +12,13 @@ import net.minestom.server.event.player.PlayerDisconnectEvent
 
 class PunishmentsModule : AechronisModule {
     override val id = "punishments"
-    override val dependencies = setOf("utils", "vanilla")
+    override val dependencies = setOf("utils", "vanilla", "luckperms")
 
     override fun initialize(context: ModuleContext) {
         Punishments.repository = PunishmentRepository()
         PunishPerms.register()
         Enforcement.loadOnline()
+        Freeze.init()
         context.addListener(AsyncPlayerPreLoginEvent::class.java, Enforcement::onPreLogin)
         context.addListener(PlayerChatEvent::class.java, Enforcement::onChat)
         context.addListener(PlayerCommandEvent::class.java, Enforcement::onCommand)
@@ -33,6 +34,7 @@ class PunishmentsModule : AechronisModule {
             BlacklistCommand(),
             NewIterationCommand(),
             Evidence.EvidenceCommand(),
+            Freeze.FreezeCommand(),
         )
         PunishmentApi.start(Integer.getInteger("aechronis.punishments.apiPort", 8126))
     }
@@ -40,8 +42,8 @@ class PunishmentsModule : AechronisModule {
     override fun shutdown(context: ModuleContext) {
         PunishmentApi.stop()
         PunishMenu.shutdown()
-        Evidence.shutdown()
         Enforcement.clear()
+        Freeze.clear()
         Punishments.listeners.clear()
         Punishments.noticeListeners.clear()
         Punishments.discordLookup = null

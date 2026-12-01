@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     compileOnly(project(":modules:utils"))
+    compileOnly(project(":modules:punishments"))
     compileOnly(project(":modules:vanilla"))
     compileOnly(project(":modules:worldedit"))
 

@@ -101,6 +101,9 @@ object Vanish {
         refreshVisibility()
     }
 
+    /** Ends vanish if it is on, for staff mode turning off. */
+    fun disable(player: Player) = unvanish(player)
+
     private fun unvanish(player: Player) {
         val state = vanished.remove(player.uuid) ?: return
         state.previousGameMode?.let { player.gameMode = it }

@@ -5,6 +5,7 @@ import net.aechronis.logger.objects.FeatureLogEntry
 import net.aechronis.logger.params.FeatureLookupParams
 import net.aechronis.logger.utils.AsyncWriteGate
 import net.aechronis.logger.utils.DataCodec
+import net.aechronis.logger.utils.LogMetadata
 import net.aechronis.logger.utils.appendLogFilters
 import net.aechronis.logger.utils.bindAll
 import net.aechronis.logger.utils.chunkBounds
@@ -101,6 +102,23 @@ class FeatureLog(
             }
         }
         return out
+    }
+
+    /** [uuid]'s chat messages logged since [since], newest first. Blocking. */
+    fun chatSince(
+        uuid: UUID,
+        since: Long,
+        limit: Int = 500,
+    ): List<FeatureLogEntry> {
+        val sql =
+            "SELECT ts, player_uuid, player_name, source, action, summary, x, y, z, data, origin FROM \"$table\" " +
+                "WHERE source = ? AND player_uuid = ? AND ts >= ? ORDER BY ts DESC LIMIT ?"
+        return database.dataSource.connection.use { conn ->
+            conn.prepareStatement(sql).use { ps ->
+                ps.bindAll(listOf(LogMetadata.CHAT, uuid.toString(), since, limit))
+                ps.executeQuery().use { rs -> generateSequence { if (rs.next()) mapRow(rs) else null }.toList() }
+            }
+        }
     }
 
     private fun mapRow(rs: ResultSet): FeatureLogEntry =
