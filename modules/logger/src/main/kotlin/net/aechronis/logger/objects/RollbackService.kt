@@ -208,7 +208,11 @@ class RollbackService(
                     else -> {
                         lifecycle.observeStage(
                             isAbandoned = result::isDone,
-                            start = { worldWriter.loadChunks(instance, plan.blockChanges, plan.storageChanges) },
+                            start = {
+                                worldWriter.loadChunks(instance, plan.blockChanges, plan.storageChanges) { hold ->
+                                    result.whenComplete { _, _ -> hold.close() }
+                                }
+                            },
                             onComplete = { _, loadFailure ->
                                 if (loadFailure != null) {
                                     result.completeExceptionally(loadFailure)
@@ -464,7 +468,11 @@ class RollbackService(
                     else -> {
                         lifecycle.observeStage(
                             isAbandoned = result::isDone,
-                            start = { worldWriter.loadChunksFromChanges(instance, ordered) },
+                            start = {
+                                worldWriter.loadChunksFromChanges(instance, ordered) { hold ->
+                                    result.whenComplete { _, _ -> hold.close() }
+                                }
+                            },
                             onComplete = { _, loadFailure ->
                                 if (loadFailure != null) {
                                     result.completeExceptionally(loadFailure)

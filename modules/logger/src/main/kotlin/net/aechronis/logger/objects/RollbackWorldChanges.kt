@@ -2,7 +2,9 @@ package net.aechronis.logger.objects
 
 import net.aechronis.logger.Logger
 import net.aechronis.logger.utils.LogMetadata
+import net.aechronis.server.Server
 import net.aechronis.server.modules.ModuleScheduler
+import net.aechronis.server.tasks.ChunkUnloader
 import net.minestom.server.coordinate.BlockVec
 import net.minestom.server.coordinate.CoordConversion
 import net.minestom.server.event.EventDispatcher
@@ -377,24 +379,42 @@ internal class RollbackWorldChanges(
         return false
     }
 
+    /** Loads the chunks, and keeps them loaded until the returned hold is closed. */
     fun loadChunks(
         instance: Instance,
         changes: List<BlockChangePlan>,
         storageChanges: List<StorageChangePlan> = emptyList(),
-    ): CompletableFuture<Void> {
-        val chunks =
-            changes.map { (it.x shr 4) to (it.z shr 4) }.toSet() +
-                storageChunks(instance, storageChanges.map { it.storageId })
-        return CompletableFuture.allOf(*chunks.map { (x, z) -> instance.loadChunk(x, z) }.toTypedArray())
-    }
+        onHold: (AutoCloseable) -> Unit = {},
+    ): CompletableFuture<Void> =
+        loadHeld(
+            instance,
+            changes.map { (it.x shr 4) to (it.z shr 4) }.toSet() + storageChunks(instance, storageChanges.map { it.storageId }),
+            onHold,
+        )
 
     fun loadChunksFromChanges(
         instance: Instance,
         changes: List<RollbackChange>,
-    ): CompletableFuture<Void> {
-        val chunks =
+        onHold: (AutoCloseable) -> Unit = {},
+    ): CompletableFuture<Void> =
+        loadHeld(
+            instance,
             changes.mapNotNull { change -> change.x?.let { x -> change.z?.let { z -> (x shr 4) to (z shr 4) } } }.toSet() +
-                storageChunks(instance, changes.mapNotNull { it.storageId })
+                storageChunks(instance, changes.mapNotNull { it.storageId }),
+            onHold,
+        )
+
+    // The unloader drops chunks idle for ~30s, and a large rollback applies for longer than that, so
+    // hold every chunk (retain before load) until the operation finishes.
+    private fun loadHeld(
+        instance: Instance,
+        chunks: Set<Pair<Int, Int>>,
+        onHold: (AutoCloseable) -> Unit,
+    ): CompletableFuture<Void> {
+        if (instance === Server.instance) {
+            val holds = chunks.map { (x, z) -> ChunkUnloader.retain(x, z) }
+            onHold(AutoCloseable { holds.forEach(AutoCloseable::close) })
+        }
         return CompletableFuture.allOf(*chunks.map { (x, z) -> instance.loadChunk(x, z) }.toTypedArray())
     }
 
