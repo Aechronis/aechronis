@@ -380,8 +380,11 @@ internal class RollbackWorldChanges(
     fun loadChunks(
         instance: Instance,
         changes: List<BlockChangePlan>,
+        storageChanges: List<StorageChangePlan> = emptyList(),
     ): CompletableFuture<Void> {
-        val chunks = changes.map { (it.x shr 4) to (it.z shr 4) }.toSet()
+        val chunks =
+            changes.map { (it.x shr 4) to (it.z shr 4) }.toSet() +
+                storageChunks(instance, storageChanges.map { it.storageId })
         return CompletableFuture.allOf(*chunks.map { (x, z) -> instance.loadChunk(x, z) }.toTypedArray())
     }
 
@@ -389,7 +392,20 @@ internal class RollbackWorldChanges(
         instance: Instance,
         changes: List<RollbackChange>,
     ): CompletableFuture<Void> {
-        val chunks = changes.mapNotNull { change -> change.x?.let { x -> change.z?.let { z -> (x shr 4) to (z shr 4) } } }.toSet()
+        val chunks =
+            changes.mapNotNull { change -> change.x?.let { x -> change.z?.let { z -> (x shr 4) to (z shr 4) } } }.toSet() +
+                storageChunks(instance, changes.mapNotNull { it.storageId })
         return CompletableFuture.allOf(*chunks.map { (x, z) -> instance.loadChunk(x, z) }.toTypedArray())
     }
+
+    // storage changes carry only a storage id (instance:x:y:z), so their chunks must be loaded too
+    private fun storageChunks(
+        instance: Instance,
+        storageIds: List<String>,
+    ): Set<Pair<Int, Int>> =
+        storageIds
+            .mapNotNull { VanillaStorage.parseStorageId(it) }
+            .filter { it.first == instance.uuid }
+            .map { (it.second shr 4) to (it.fourth shr 4) }
+            .toSet()
 }
