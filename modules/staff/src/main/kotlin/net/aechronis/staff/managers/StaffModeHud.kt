@@ -2,8 +2,6 @@ package net.aechronis.staff.managers
 
 import net.aechronis.server.modules.ModuleScheduler
 import net.kyori.adventure.text.Component
-import net.kyori.adventure.text.format.NamedTextColor
-import net.kyori.adventure.text.format.TextDecoration
 import net.luckperms.api.LuckPermsProvider
 import net.minestom.server.MinecraftServer
 import net.minestom.server.entity.GameMode
@@ -15,11 +13,11 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.function.Supplier
 
 /**
- * While LuckPerms' `staffmode` context is on, shows STAFFMODE: DO NOT PVP above the hotbar. When it turns off, ends
- * vanish and sets the player to survival. Polls the context once a second instead of hooking the luckperms module.
+ * When LuckPerms' `staffmode` context turns off, clears the action bar, ends vanish and sets the player to survival.
+ * Polls the context every 4 ticks instead of hooking the luckperms module. The STAFFMODE: DO NOT PVP warning itself is
+ * drawn by combat's ActionBarManager, which rewrites the action bar every tick and would otherwise hide it.
  */
 object StaffModeHud {
-    private val message = Component.text("STAFFMODE: DO NOT PVP", NamedTextColor.RED, TextDecoration.BOLD)
     private val active: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
     private var task: Task? = null
 
@@ -28,7 +26,7 @@ object StaffModeHud {
             ModuleScheduler.submitTask(
                 Supplier {
                     tick()
-                    TaskSchedule.seconds(1)
+                    TaskSchedule.tick(4)
                 },
             )
     }
@@ -57,7 +55,6 @@ object StaffModeHud {
             val on = on(player) ?: return@forEach
             if (on) {
                 active += player.uuid
-                player.sendActionBar(message)
             } else if (active.remove(player.uuid)) {
                 player.sendActionBar(Component.empty())
                 Vanish.disable(player)

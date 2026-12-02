@@ -14,10 +14,14 @@ import net.aechronis.combat.objects.VehicleSeatRole
 import net.aechronis.server.modules.ModuleScheduler
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
+import net.kyori.adventure.text.format.TextDecoration
+import net.luckperms.api.LuckPermsProvider
 import net.minestom.server.MinecraftServer
 import net.minestom.server.entity.Player
 import net.minestom.server.timer.TaskSchedule
 import java.util.Locale
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 object ActionBarManager {
@@ -48,10 +52,34 @@ object ActionBarManager {
                 vehicleTelemetry != null && ammo != null -> vehicleTelemetry.append(ammo)
                 vehicleTelemetry != null -> vehicleTelemetry
                 ammo != null -> ammo
-                else -> return
+                else -> null
             }
-        player.sendActionBar(actionBar)
+        // This runs every tick and is the only writer of the staff mode warning (StaffModeHud no longer sends it),
+        // so the warning and combat text share one bar instead of overwriting each other.
+        val bar =
+            when {
+                !staffModeOn(player) -> actionBar ?: return
+                actionBar == null -> staffModeWarning
+                else -> Component.textOfChildren(staffModeWarning, Component.space(), actionBar)
+            }
+        player.sendActionBar(bar)
     }
+
+    private val staffModeWarning = Component.text("STAFFMODE: DO NOT PVP", NamedTextColor.RED, TextDecoration.BOLD)
+
+    // Last known staff mode state, so a failed LuckPerms lookup keeps the warning instead of dropping it.
+    // ponytail: entries of players who quit while staff mode was on stay until reload, a UUID each.
+    private val staffModeKnown: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
+
+    private fun staffModeOn(player: Player): Boolean =
+        runCatching {
+            LuckPermsProvider
+                .get()
+                .contextManager
+                .getContext(player)
+                .contains("staffmode", "true")
+                .also { if (it) staffModeKnown += player.uuid else staffModeKnown -= player.uuid }
+        }.getOrElse { player.uuid in staffModeKnown }
 
     private fun vehicleTelemetry(ride: VehicleRide): Component? {
         val player = ride.player
