@@ -31,6 +31,7 @@ object FallDamageListener {
     private val FALL: RegistryKey<DamageType> = DamageType.FALL
     private const val SUPPORT_PROBE = 1.0E-5
     private const val VANILLA_DAMAGE_EPSILON = 1.0E-6
+    private const val LANDING_BLOCK_OFFSET = 0.2
 
     private val fallDistance = ConcurrentHashMap<UUID, Double>()
 
@@ -68,7 +69,7 @@ object FallDamageListener {
                 ?: findSupport(player, to.add(-movement.x(), 0.0, -movement.z()))
                 ?: return
 
-        land(player, support.block)
+        land(player, support, to.y())
     }
 
     fun onTeleport(event: EntityTeleportEvent) {
@@ -95,14 +96,19 @@ object FallDamageListener {
 
     private fun land(
         player: Player,
-        block: Block,
+        support: Support,
+        y: Double,
     ) {
         val distance = fallDistance.remove(player.uuid) ?: return
         if (distance <= 0.0 || player.health <= 0f) return
 
         val safeDistance = player.getAttributeValue(Attribute.SAFE_FALL_DISTANCE)
         val entityMultiplier = player.getAttributeValue(Attribute.FALL_DAMAGE_MULTIPLIER)
-        val blockMultiplier = landingMultiplier(block)
+        // Vanilla reads the landing block 0.2 below the feet, so hay under a carpet still counts.
+        val landingBlock =
+            player.instance?.getBlock(support.x, floor(y - LANDING_BLOCK_OFFSET).toInt(), support.z, Block.Getter.Condition.TYPE)
+                ?: support.block
+        val blockMultiplier = landingMultiplier(landingBlock)
         val rawDamage =
             floor(
                 (distance + VANILLA_DAMAGE_EPSILON - safeDistance) *
@@ -164,7 +170,7 @@ object FallDamageListener {
 
         val blockPosition = result.collisionShapePositions()[1] ?: return null
         val block = instance.getBlock(blockPosition, Block.Getter.Condition.TYPE) ?: return null
-        return Support(block)
+        return Support(block, blockPosition.blockX(), blockPosition.blockZ())
     }
 
     private fun touchesWater(
@@ -227,5 +233,7 @@ object FallDamageListener {
 
     private data class Support(
         val block: Block,
+        val x: Int,
+        val z: Int,
     )
 }
