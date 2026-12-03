@@ -1,7 +1,9 @@
 package net.aechronis.vanilla.listeners
 
+import net.aechronis.server.modules.ModuleScheduler
 import net.aechronis.vanilla.Vanilla
 import net.aechronis.vanilla.managers.Items
+import net.minestom.server.MinecraftServer
 import net.minestom.server.collision.BoundingBox
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
@@ -18,6 +20,7 @@ import net.minestom.server.instance.Instance
 import net.minestom.server.instance.block.Block
 import net.minestom.server.item.ItemStack
 import net.minestom.server.item.Material
+import net.minestom.server.timer.TaskSchedule
 import kotlin.math.floor
 
 object BoatListener {
@@ -82,7 +85,8 @@ object BoatListener {
             ) ?: return
 
         val boat = Entity(entityType)
-        boat.setNoGravity(true)
+        // Not noGravity: the flag reaches the driver's client, whose boat then never falls and can fly. Zero server gravity instead.
+        boat.aerodynamics = boat.aerodynamics.withGravity(0.0)
         // The driver's client simulates the boat; the periodic sync's zero velocity packet would
         // stop it dead every few seconds. The server never moves boats itself, so skip the sync.
         // Int.MAX_VALUE, not Long.MAX_VALUE: ticks + Long.MAX_VALUE overflows and syncs every tick.
@@ -146,6 +150,35 @@ object BoatListener {
         boat.removePassenger(player)
     }
 
+    // Only a driver's client simulates a boat, so an empty one stays wherever its last driver left it.
+    private fun settleEmptyBoats() {
+        for (instance in MinecraftServer.getInstanceManager().instances) {
+            for (boat in instance.entities) {
+                if (boat.entityType in boatEntityTypes && boat.passengers.isEmpty()) settle(instance, boat)
+            }
+        }
+    }
+
+    private fun settle(
+        instance: Instance,
+        boat: Entity,
+    ) {
+        val position = boat.position
+        val x = position.blockX()
+        val z = position.blockZ()
+        if (!instance.isChunkLoaded(x shr 4, z shr 4)) return
+        var y = floor(position.y + Vec.EPSILON).toInt()
+        if (instance.getBlock(x, y, z).compare(Block.WATER)) {
+            // Submerged: float up to the surface.
+            while (y < position.y + 64 && instance.getBlock(x, y, z).compare(Block.WATER)) y++
+        } else {
+            // Hanging over air: drop onto the water, or the ground if there is none.
+            var steps = 0
+            while (steps++ < 64 && instance.getBlock(x, y - 1, z).let { !it.solid() && !it.liquid() }) y--
+        }
+        if (y.toDouble() != position.y && kotlin.math.abs(y - position.y) > 0.01) boat.teleport(position.withY(y.toDouble()))
+    }
+
     internal fun entityType(material: Material): EntityType? = boatTypes[material]
 
     internal fun findWaterPlacementPosition(
@@ -203,5 +236,9 @@ object BoatListener {
         Vanilla.eventNode.addListener(EntityAttackEvent::class.java, BoatListener::onAttack)
         Vanilla.eventNode.addListener(PlayerInputEvent::class.java, BoatListener::onInput)
         Vanilla.eventNode.addListener(PlayerDeathEvent::class.java, BoatListener::onDeath)
+        ModuleScheduler
+            .buildTask(::settleEmptyBoats)
+            .repeat(TaskSchedule.tick(10))
+            .schedule()
     }
 }
