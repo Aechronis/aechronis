@@ -1,6 +1,7 @@
 package net.aechronis.punishments
 
 import net.luckperms.api.LuckPermsProvider
+import net.luckperms.api.query.QueryOptions
 import java.util.UUID
 
 /**
@@ -12,7 +13,8 @@ internal object RankGate {
     fun weight(uuid: UUID): Int {
         val lp = LuckPermsProvider.get()
         val user = lp.userManager.getUser(uuid) ?: lp.userManager.loadUser(uuid).join()
-        return user.getInheritedGroups(user.queryOptions).maxOfOrNull { it.weight.orElse(0) } ?: 0
+        // Rank is identity, not a power: nonContextual counts staff groups attached with staffmode=true while staff mode is off.
+        return user.getInheritedGroups(QueryOptions.nonContextual()).maxOfOrNull { it.weight.orElse(0) } ?: 0
     }
 
     /** Whether [staff] (null is the console) outranks [target]. Anyone may act on a target without a staff weight. Blocking. */
