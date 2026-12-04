@@ -13,6 +13,7 @@ import net.minestom.server.event.player.PlayerBlockBreakEvent
 import net.minestom.server.event.player.PlayerBlockInteractEvent
 import net.minestom.server.event.player.PlayerBlockPlaceEvent
 import net.minestom.server.event.player.PlayerCommandEvent
+import net.minestom.server.event.player.PlayerDeathEvent
 import net.minestom.server.event.player.PlayerDisconnectEvent
 import net.minestom.server.event.player.PlayerMoveEvent
 import net.minestom.server.event.player.PlayerSpawnEvent
@@ -36,6 +37,8 @@ object MatchListener {
         }
         context.addListener(PlayerMoveEvent::class.java, ::onMove)
         context.addListener(EntityDamageEvent::class.java, ::onDamage)
+        // /kill and other direct kills skip EntityDamageEvent.
+        context.addListener(PlayerDeathEvent::class.java) { Invites.onDamaged(it.player) }
         context.addListener(PlayerDisconnectEvent::class.java) { MatchManager.onDisconnect(it.player) }
         context.addListener(PlayerSpawnEvent::class.java) { event ->
             // Crash or disconnect mid-match: hand the saved inventory back once vanilla has loaded its own data.
@@ -61,6 +64,7 @@ object MatchListener {
 
     private fun onDamage(event: EntityDamageEvent) {
         val player = event.entity as? Player ?: return
+        Invites.onDamaged(player)
         val match = MatchManager.matchOf(player) ?: return
         if (match.state != MatchState.ACTIVE) {
             event.isCancelled = true
