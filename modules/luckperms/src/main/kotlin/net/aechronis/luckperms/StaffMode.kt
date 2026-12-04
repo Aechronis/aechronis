@@ -10,6 +10,7 @@ import net.luckperms.api.context.ContextCalculator
 import net.luckperms.api.context.ContextConsumer
 import net.luckperms.api.context.ContextSet
 import net.luckperms.api.context.ImmutableContextSet
+import net.luckperms.api.query.QueryOptions
 import net.minestom.server.command.builder.Command
 import net.minestom.server.entity.Player
 import java.util.UUID
@@ -60,7 +61,18 @@ internal class StaffMode(
             .build()
 
     private companion object {
-        const val KEY = "staffmode"
         const val PERMISSION = "aechronis.staffmode"
     }
 }
+
+private const val KEY = "staffmode"
+
+/** [this] with the `staffmode` context forced on, replacing whatever the player's own state says. */
+internal fun QueryOptions.withStaffMode(): QueryOptions =
+    toBuilder()
+        .context(
+            context().mutableCopy().also {
+                it.removeAll(KEY)
+                it.add(KEY, "true")
+            },
+        ).build()

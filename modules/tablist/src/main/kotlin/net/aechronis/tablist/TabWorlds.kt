@@ -10,6 +10,7 @@ import net.kyori.adventure.text.format.TextColor
 import net.kyori.adventure.text.format.TextDecoration
 import net.luckperms.api.LuckPerms
 import net.luckperms.api.LuckPermsProvider
+import net.luckperms.api.query.QueryOptions
 import net.minestom.server.MinecraftServer
 import net.minestom.server.entity.Player
 import java.util.IdentityHashMap
@@ -40,7 +41,8 @@ object TabWorlds {
     ): Pair<Rank, Int>? {
         // Real group membership, not checkPermission("group.x"): that also matches wildcards, so a `*` holder looked like every rank.
         val user = lp.userManager.getUser(uuid) ?: return null
-        val groups = user.getInheritedGroups(lp.contextManager.staticQueryOptions).mapTo(HashSet()) { it.name }
+        // Rank is identity, not a power: nonContextual counts groups attached with staffmode=true while staff mode is off.
+        val groups = user.getInheritedGroups(QueryOptions.nonContextual()).mapTo(HashSet()) { it.name }
         return ranks.firstOrNull { it.first.group in groups }
     }
 

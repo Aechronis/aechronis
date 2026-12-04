@@ -13,6 +13,7 @@ import net.aechronis.server.modules.ModuleScheduler
 import net.aechronis.utils.Command
 import net.luckperms.api.LuckPermsProvider
 import net.luckperms.api.model.user.User
+import net.luckperms.api.query.QueryOptions
 import net.minestom.server.MinecraftServer
 import net.minestom.server.command.CommandSender
 import net.minestom.server.command.ExecutableCommand
@@ -48,8 +49,11 @@ internal class NodesCommands(
         return withPermissions(uuid) {
             val reply =
                 onGameThread {
-                    links.withLink(discordId, authorization) { executeLinked(uuid, root, arguments.trim(), lines, tasks) }
-                        ?: CommandReply(LINK_FIRST)
+                    // Discord has no /staffmode, so staff powers scoped to staffmode=true apply here.
+                    Permissions.withStaffMode {
+                        links.withLink(discordId, authorization) { executeLinked(uuid, root, arguments.trim(), lines, tasks) }
+                            ?: CommandReply(LINK_FIRST)
+                    }
                 }
             if (tasks.isEmpty()) {
                 reply
@@ -71,19 +75,21 @@ internal class NodesCommands(
         if (!validInput(root, arguments)) return emptyList()
         return withPermissions(uuid) {
             onGameThread {
-                links
-                    .withLink(discordId, authorization) {
-                        val resident = Resident.fromUuid(uuid) ?: return@withLink emptyList()
-                        val player = online(uuid) ?: OfflinePlayer(uuid, resident.name) { }
-                        // Discord trims the trailing space, so a finished word also gets the next argument's values.
-                        val finished = arguments.isNotBlank() && !arguments.endsWith(' ')
-                        val next = if (finished) candidates(player, root, "$arguments ") else emptyList()
-                        (candidates(player, root, arguments) + next)
-                            .distinct()
-                            .filter { value ->
-                                value.length in 1..100 && route(root, value)?.let { permitted(uuid, it) } == true
-                            }.take(25)
-                    }.orEmpty()
+                Permissions.withStaffMode {
+                    links
+                        .withLink(discordId, authorization) {
+                            val resident = Resident.fromUuid(uuid) ?: return@withLink emptyList()
+                            val player = online(uuid) ?: OfflinePlayer(uuid, resident.name) { }
+                            // Discord trims the trailing space, so a finished word also gets the next argument's values.
+                            val finished = arguments.isNotBlank() && !arguments.endsWith(' ')
+                            val next = if (finished) candidates(player, root, "$arguments ") else emptyList()
+                            (candidates(player, root, arguments) + next)
+                                .distinct()
+                                .filter { value ->
+                                    value.length in 1..100 && route(root, value)?.let { permitted(uuid, it) } == true
+                                }.take(25)
+                        }.orEmpty()
+                }
             }
         }
     }
@@ -238,7 +244,7 @@ internal class NodesCommands(
     suspend fun allowed(
         uuid: UUID,
         permission: String,
-    ): Boolean = withPermissions(uuid) { Permissions.hasPermission(uuid, permission) }
+    ): Boolean = withPermissions(uuid) { Permissions.withStaffMode { Permissions.hasPermission(uuid, permission) } }
 
     /** Highest `<prefix><n>` node granted to [uuid] (inherited included), online or not; null if none. */
     suspend fun highest(
@@ -246,7 +252,10 @@ internal class NodesCommands(
         prefix: String,
     ): Int? =
         withPermissions(uuid) { user ->
-            user.cachedData.permissionData.permissionMap
+            // Contexts ignored, like allowed()'s forced staff mode, so limits granted only with staffmode=true count.
+            user.cachedData
+                .getPermissionData(QueryOptions.nonContextual())
+                .permissionMap
                 .filterValues { it }
                 .keys
                 .mapNotNull { if (it.startsWith(prefix)) it.removePrefix(prefix).toIntOrNull() else null }

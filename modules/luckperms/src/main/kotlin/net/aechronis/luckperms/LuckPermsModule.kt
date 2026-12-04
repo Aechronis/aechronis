@@ -68,9 +68,13 @@ class LuckPermsModule : AechronisModule {
                     Permissions.registerProvider { uuid, permission ->
                         api.userManager
                             .getUser(uuid)
-                            ?.cachedData
-                            ?.permissionData
-                            ?.checkPermission(permission)
+                            ?.let { user ->
+                                if (Permissions.assumeStaffMode) {
+                                    user.cachedData.getPermissionData(user.queryOptions.withStaffMode())
+                                } else {
+                                    user.cachedData.permissionData
+                                }
+                            }?.checkPermission(permission)
                             ?.asBoolean() == true
                     }
             }
