@@ -36,6 +36,7 @@ import kotlinx.serialization.json.put
 import net.aechronis.economy.Economy
 import net.aechronis.nodes.objects.Resident
 import net.aechronis.nodes.objects.Territory
+import net.aechronis.server.tasks.ChunkUnloader
 import net.minestom.server.instance.InstanceContainer
 import java.io.BufferedInputStream
 import java.io.DataInputStream
@@ -529,6 +530,24 @@ internal class PasteOrders(
     private fun saved(id: String): Path = Path.of("worldedit", "schematics", "$id.schem")
 
     private fun paste(
+        clipboard: Clipboard,
+        order: Order,
+    ) {
+        // A big paste runs longer than the unloader's idle grace, and WorldEdit only remembers that it
+        // loaded a chunk, so an unloaded one would throw mid-paste and leave the build half done.
+        // Hold every chunk it writes (retain before load) until the paste finishes.
+        val holds = order.allowance.map { ChunkUnloader.retain((it shr 32).toInt(), it.toInt()) }
+        try {
+            order.allowance
+                .map { world.loadChunk((it shr 32).toInt(), it.toInt()) }
+                .forEach { it.join() }
+            place(clipboard, order)
+        } finally {
+            holds.forEach(AutoCloseable::close)
+        }
+    }
+
+    private fun place(
         clipboard: Clipboard,
         order: Order,
     ) {
