@@ -174,7 +174,9 @@ class BlacklistCommand : Command("blacklist", PunishPerms.BLACKLIST) {
             sender,
             _,
             ->
-            sender.info("/blacklist player add <player> [reason] | group add <name> [reason] | group remove <name>")
+            sender.info(
+                "/blacklist player add <player> [reason] | entry add|remove <text> [reason] | group add <name> [reason] | group remove <name>",
+            )
         }
 
         val addGroup = { sender: CommandSender, context: CommandContext ->
@@ -204,6 +206,34 @@ class BlacklistCommand : Command("blacklist", PunishPerms.BLACKLIST) {
 
         addSenderSyntax(addGroup, group, ArgumentType.Literal("add"), groupName)
         addSenderSyntax(addGroup, group, ArgumentType.Literal("add"), groupName, reasonArg)
+
+        // Free text in the Players list, not tied to an account: `DiscordName/ign`.
+        val entry = ArgumentType.Literal("entry")
+        val entryText = ArgumentType.Word("text")
+        val addEntry = { sender: CommandSender, context: CommandContext ->
+            val text = context[entryText]
+            val reason = context.reason("-")
+            async {
+                if (Punishments.repository.createGroup(text, reason, sender.staff().name, entry = true)) {
+                    sender.info("Blacklisted $text.")
+                } else {
+                    sender.fail("$text is already a blacklist entry.")
+                }
+            }
+            Unit
+        }
+        addSenderSyntax(PunishPerms.BLACKLIST_PLAYER, addEntry, entry, ArgumentType.Literal("add"), entryText)
+        addSenderSyntax(PunishPerms.BLACKLIST_PLAYER, addEntry, entry, ArgumentType.Literal("add"), entryText, reasonArg)
+        addSenderSyntax(PunishPerms.BLACKLIST_PLAYER, { sender, context ->
+            val text = context[entryText]
+            async {
+                if (Punishments.repository.deleteGroup(text, entry = true)) {
+                    sender.info("Removed $text from the blacklist.")
+                } else {
+                    sender.fail("No blacklist entry named $text.")
+                }
+            }
+        }, entry, ArgumentType.Literal("remove"), entryText)
 
         addSenderSyntax({ sender, context ->
             val name = context[groupName]

@@ -290,8 +290,9 @@ onUnmounted(() => {
             <table class="bn-table">
               <thead><tr><th scope="col">Player</th><th scope="col">Category</th><th scope="col">Reason</th><th scope="col">Staff</th><th scope="col">Date</th></tr></thead>
               <tbody>
-                <tr v-for="r in blacklist.players" :key="r.id ?? r.player.uuid">
-                  <td><a class="bn-who" :href="playerUrl(r.player.name)" @click.prevent="openPlayer(r.player.name)"><span class="bn-avatar">{{ r.player.name[0] }}</span><span class="bn-name">{{ r.player.name }}</span></a></td>
+                <tr v-for="r in blacklist.players" :key="r.id ?? r.player.name">
+                  <td v-if="r.entry"><span class="bn-who"><span class="bn-avatar">{{ r.player.name[0] }}</span><span class="bn-name">{{ r.player.name }}</span></span></td>
+                  <td v-else><a class="bn-who" :href="playerUrl(r.player.name)" @click.prevent="openPlayer(r.player.name)"><span class="bn-avatar">{{ r.player.name[0] }}</span><span class="bn-name">{{ r.player.name }}</span></a></td>
                   <td>{{ shortCategory(r.categoryLabel) }}</td>
                   <td class="bn-reason">{{ r.reason || '—' }}</td>
                   <td>{{ staffName(r.staff) }}</td>

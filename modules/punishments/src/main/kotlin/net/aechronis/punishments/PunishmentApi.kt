@@ -90,7 +90,10 @@ internal object PunishmentApi {
         val repository = Punishments.repository
         return buildJsonObject {
             put("rule", BLACKLIST_RULE)
-            put("players", JsonArray(repository.blacklisted().map(::record)))
+            // Text entries sit in the same list as real players, newest first.
+            val entries = repository.groups(entry = true).map { it.createdAt to entry(it) }
+            val players = repository.blacklisted().map { it.createdAt to record(it) }
+            put("players", JsonArray((players + entries).sortedByDescending { it.first }.map { it.second }))
             putJsonArray("groups") {
                 repository.groups().forEach { group ->
                     add(
@@ -105,6 +108,23 @@ internal object PunishmentApi {
             }
         }
     }
+
+    /** A text-only blacklist entry in the shape of a player record; `entry` tells the site there is no profile to open. */
+    private fun entry(entry: BlacklistGroup): JsonElement =
+        buildJsonObject {
+            put("entry", true)
+            putJsonObject("player") {
+                put("uuid", JsonNull)
+                put("name", entry.name)
+            }
+            put("type", "blacklist")
+            put("typeLabel", "Blacklist")
+            put("categoryLabel", Infraction.ADMIN_BLACKLIST.label)
+            put("reason", entry.reason)
+            putJsonObject("staff") { put("name", entry.staffName) }
+            put("createdAt", entry.createdAt)
+            put("active", true)
+        }
 
     private fun recent(limit: Int) =
         buildJsonObject {

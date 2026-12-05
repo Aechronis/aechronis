@@ -86,6 +86,8 @@ class PunishmentRepository(
                     )
                     """.trimIndent(),
                 )
+                // Text-only entries for the Players list (e.g. "DiscordName/ign"); groups keep entry = FALSE.
+                statement.execute("ALTER TABLE blacklist_groups ADD COLUMN IF NOT EXISTS entry BOOLEAN DEFAULT FALSE NOT NULL")
                 statement.execute(
                     """
                     CREATE TABLE IF NOT EXISTS strikes (
@@ -436,11 +438,12 @@ class PunishmentRepository(
         name: String,
         reason: String,
         staffName: String,
+        entry: Boolean = false,
     ): Boolean =
         connect { connection ->
             connection
                 .prepareStatement(
-                    "INSERT INTO blacklist_groups (name, name_lower, reason, staff_name, created_at) SELECT ?, ?, ?, ?, ? " +
+                    "INSERT INTO blacklist_groups (name, name_lower, reason, staff_name, created_at, entry) SELECT ?, ?, ?, ?, ?, ? " +
                         "WHERE NOT EXISTS (SELECT 1 FROM blacklist_groups WHERE name_lower = ?)",
                 ).use { statement ->
                     statement.setString(1, name)
@@ -448,23 +451,28 @@ class PunishmentRepository(
                     statement.setString(3, reason.take(512))
                     statement.setString(4, staffName)
                     statement.setLong(5, System.currentTimeMillis())
-                    statement.setString(6, name.lowercase())
+                    statement.setBoolean(6, entry)
+                    statement.setString(7, name.lowercase())
                     statement.executeUpdate() == 1
                 }
         }
 
-    fun deleteGroup(name: String): Boolean =
+    fun deleteGroup(
+        name: String,
+        entry: Boolean = false,
+    ): Boolean =
         connect { connection ->
-            connection.prepareStatement("DELETE FROM blacklist_groups WHERE name_lower = ?").use { statement ->
+            connection.prepareStatement("DELETE FROM blacklist_groups WHERE name_lower = ? AND entry = ?").use { statement ->
                 statement.setString(1, name.lowercase())
+                statement.setBoolean(2, entry)
                 statement.executeUpdate() == 1
             }
         }
 
-    fun groups(): List<BlacklistGroup> =
+    fun groups(entry: Boolean = false): List<BlacklistGroup> =
         connect { connection ->
             connection.createStatement().use { statement ->
-                val sql = "SELECT name, reason, staff_name, created_at FROM blacklist_groups ORDER BY name_lower"
+                val sql = "SELECT name, reason, staff_name, created_at FROM blacklist_groups WHERE entry = $entry ORDER BY name_lower"
                 statement.executeQuery(sql).use { rows ->
                     buildList {
                         while (rows.next()) {
