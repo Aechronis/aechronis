@@ -17,23 +17,6 @@ object Permissions {
     val allPermissionsEnabled: Boolean
         get() = System.getProperty("aechronis.dangerously-enable-all-permissions").toBoolean()
 
-    private val staffModeAssumed = ThreadLocal<Boolean>()
-
-    /** True inside [withStaffMode]: the provider should treat the user as having `/staffmode` on. */
-    val assumeStaffMode: Boolean
-        get() = staffModeAssumed.get() == true
-
-    /** Runs [action] with permission checks on this thread evaluated as if staff mode were on (Discord has no `/staffmode`). */
-    fun <T> withStaffMode(action: () -> T): T {
-        val previous = staffModeAssumed.get()
-        staffModeAssumed.set(true)
-        try {
-            return action()
-        } finally {
-            if (previous == null) staffModeAssumed.remove() else staffModeAssumed.set(previous)
-        }
-    }
-
     /** Close before disabling the provider. Closing also waits for any in-flight checks. */
     @Synchronized
     fun registerProvider(provider: PermissionProvider): AutoCloseable {

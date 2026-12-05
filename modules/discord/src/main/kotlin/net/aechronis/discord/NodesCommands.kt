@@ -4,6 +4,7 @@ import kotlinx.coroutines.future.await
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import net.aechronis.luckperms.StaffModeAssumption
 import net.aechronis.nodes.Nodes
 import net.aechronis.nodes.objects.Resident
 import net.aechronis.punishments.Punishments
@@ -50,7 +51,7 @@ internal class NodesCommands(
             val reply =
                 onGameThread {
                     // Discord has no /staffmode, so staff powers scoped to staffmode=true apply here.
-                    Permissions.withStaffMode {
+                    StaffModeAssumption.run {
                         links.withLink(discordId, authorization) { executeLinked(uuid, root, arguments.trim(), lines, tasks) }
                             ?: CommandReply(LINK_FIRST)
                     }
@@ -75,7 +76,7 @@ internal class NodesCommands(
         if (!validInput(root, arguments)) return emptyList()
         return withPermissions(uuid) {
             onGameThread {
-                Permissions.withStaffMode {
+                StaffModeAssumption.run {
                     links
                         .withLink(discordId, authorization) {
                             val resident = Resident.fromUuid(uuid) ?: return@withLink emptyList()
@@ -244,7 +245,7 @@ internal class NodesCommands(
     suspend fun allowed(
         uuid: UUID,
         permission: String,
-    ): Boolean = withPermissions(uuid) { Permissions.withStaffMode { Permissions.hasPermission(uuid, permission) } }
+    ): Boolean = withPermissions(uuid) { StaffModeAssumption.run { Permissions.hasPermission(uuid, permission) } }
 
     /** Highest `<prefix><n>` node granted to [uuid] (inherited included), online or not; null if none. */
     suspend fun highest(

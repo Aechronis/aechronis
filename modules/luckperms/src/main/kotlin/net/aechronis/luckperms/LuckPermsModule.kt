@@ -69,7 +69,7 @@ class LuckPermsModule : AechronisModule {
                         api.userManager
                             .getUser(uuid)
                             ?.let { user ->
-                                if (Permissions.assumeStaffMode) {
+                                if (StaffModeAssumption.active) {
                                     user.cachedData.getPermissionData(user.queryOptions.withStaffMode())
                                 } else {
                                     user.cachedData.permissionData
