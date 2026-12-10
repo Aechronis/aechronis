@@ -71,7 +71,14 @@ internal object DiscordBot {
         var web: PasteWeb? = null
         try {
             val client =
-                withTimeoutOrNull(30_000) { Kord(token) { httpClient = http } }
+                withTimeoutOrNull(30_000) {
+                    Kord(token) {
+                        httpClient = http
+                        // The finally block below shuts Kord down. Its JVM shutdown hook would keep this
+                        // module's classloader alive after every reload or restart.
+                        enableShutdownHook = false
+                    }
+                }
                     ?: error("Discord initialization timed out")
             kord = client
             val requests = InteractionRequests()

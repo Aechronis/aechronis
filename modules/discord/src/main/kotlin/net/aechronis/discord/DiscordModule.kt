@@ -4,6 +4,7 @@ import dev.kord.common.entity.Snowflake
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
@@ -14,6 +15,8 @@ import net.aechronis.server.modules.AechronisModule
 import net.aechronis.server.modules.ModuleCommands
 import net.aechronis.server.modules.ModuleContext
 import java.nio.file.Path
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.TimeUnit
 
 class DiscordModule : AechronisModule {
     override val id = "discord"
@@ -101,7 +104,10 @@ class DiscordModule : AechronisModule {
 
     override fun prepareForShutdown(context: ModuleContext) = stop()
 
-    override fun shutdown(context: ModuleContext) = stop()
+    override fun shutdown(context: ModuleContext) {
+        stop()
+        stopKtorNonceGenerator()
+    }
 
     private fun stop() {
         val active = job ?: return
@@ -110,5 +116,16 @@ class DiscordModule : AechronisModule {
             withTimeout(30_000) { active.cancelAndJoin() }
         }
         job = null
+    }
+
+    // Ktor never stops the static executor behind its nonce generator. Each module JAR has its own
+    // copy, and its thread would keep this classloader, and every module it depends on, alive after
+    // a reload or restart.
+    private fun stopKtorNonceGenerator() {
+        val field = Class.forName("io.ktor.util.NonceKt").getDeclaredField("nonceGeneratorDispatcher")
+        field.isAccessible = true
+        val executor = (field.get(null) as ExecutorCoroutineDispatcher).executor as ExecutorService
+        executor.shutdownNow()
+        check(executor.awaitTermination(15, TimeUnit.SECONDS)) { "Ktor nonce generator did not stop before unload" }
     }
 }
