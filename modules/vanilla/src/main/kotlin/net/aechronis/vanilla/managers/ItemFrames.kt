@@ -1,6 +1,8 @@
 package net.aechronis.vanilla.managers
 
 import net.aechronis.server.modules.ModuleScheduler
+import net.aechronis.utils.events.BlockLogAction
+import net.aechronis.utils.events.logPlayerBlockChange
 import net.aechronis.vanilla.Vanilla
 import net.kyori.adventure.nbt.BinaryTag
 import net.kyori.adventure.nbt.BinaryTagTypes
@@ -112,7 +114,7 @@ object ItemFrames {
         if (framesByAnchor.putIfAbsent(key, entity) != null) return
         entity.setInstance(instance, position)
         frames[entity] = frame
-        saveAnchor(frame)
+        saveAnchor(frame, event.player)
         if (event.player.gameMode != GameMode.CREATIVE) consume(event.player, event.hand, event.itemStack)
     }
 
@@ -131,7 +133,7 @@ object ItemFrames {
         } else if (!meta.item.isAir) {
             meta.rotation = meta.rotation.rotateClockwise()
         }
-        saveAnchor(frame)
+        saveAnchor(frame, event.player)
     }
 
     private fun onAttack(event: EntityAttackEvent) {
@@ -147,7 +149,7 @@ object ItemFrames {
     ) {
         val frame = frames.remove(entity) ?: return
         framesByAnchor.remove(FrameKey(frame.instance, frame.support, frame.face), entity)
-        saveAnchor(frame)
+        saveAnchor(frame, player)
         val meta = entity.entityMeta as? ItemFrameMeta
         if (player?.gameMode != GameMode.CREATIVE) {
             val position = entity.position
@@ -190,7 +192,11 @@ object ItemFrames {
             }
     }
 
-    private fun saveAnchor(frame: Frame) {
+    /** The frame records live in the support block's NBT, so [player]'s change is logged as a PLACE there. */
+    private fun saveAnchor(
+        frame: Frame,
+        player: Player?,
+    ) {
         val block = frame.instance.getBlock(frame.support)
         if (block.air()) return
         val anchored =
@@ -198,7 +204,9 @@ object ItemFrames {
                 value.instance === frame.instance && value.support == frame.support
             }
         if (anchored.isEmpty()) {
-            frame.instance.setBlock(frame.support, block.withNbt(block.nbtOrEmpty().remove(FRAME_DATA)), false)
+            val updated = block.withNbt(block.nbtOrEmpty().remove(FRAME_DATA))
+            frame.instance.setBlock(frame.support, updated, false)
+            if (player != null) logPlayerBlockChange(player, BlockLogAction.PLACE, frame.instance, frame.support, block, updated)
             updateAnchorIndex(frame.instance, frame.support, present = false)
             return
         }
@@ -215,7 +223,9 @@ object ItemFrames {
             if (!meta.item.isAir) record.put("item", meta.item.toItemNBT())
             records.add(record.build())
         }
-        frame.instance.setBlock(frame.support, block.withNbt(block.nbtOrEmpty().put(FRAME_DATA, records.build())), false)
+        val updated = block.withNbt(block.nbtOrEmpty().put(FRAME_DATA, records.build()))
+        frame.instance.setBlock(frame.support, updated, false)
+        if (player != null) logPlayerBlockChange(player, BlockLogAction.PLACE, frame.instance, frame.support, block, updated)
         updateAnchorIndex(frame.instance, frame.support, present = true)
     }
 

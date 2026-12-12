@@ -1,6 +1,8 @@
 package net.aechronis.vanilla.managers
 
 import net.aechronis.server.modules.ModuleBlocks
+import net.aechronis.utils.events.BlockLogAction
+import net.aechronis.utils.events.logPlayerBlockChange
 import net.aechronis.vanilla.Vanilla
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.nbt.BinaryTagTypes
@@ -85,7 +87,16 @@ object Shelves {
             val held = interaction.player.itemInMainHand
             interaction.player.itemInMainHand = stored[slot]
             stored[slot] = held
-            interaction.instance.setBlock(interaction.blockPosition, withItems(interaction.block, stored), false)
+            val updated = withItems(interaction.block, stored)
+            interaction.instance.setBlock(interaction.blockPosition, updated, false)
+            logPlayerBlockChange(
+                interaction.player,
+                BlockLogAction.PLACE,
+                interaction.instance,
+                interaction.blockPosition,
+                interaction.block,
+                updated,
+            )
             return false
         }
     }
@@ -129,7 +140,9 @@ object Shelves {
                 interaction.player.inventory.setItemStack(hotbarSlot, stored[slot])
                 stored[slot] = playerItem
             }
-            interaction.instance.setBlock(position, withItems(block, stored), false)
+            val updated = withItems(block, stored)
+            interaction.instance.setBlock(position, updated, false)
+            logPlayerBlockChange(interaction.player, BlockLogAction.PLACE, interaction.instance, position, block, updated)
         }
     }
 

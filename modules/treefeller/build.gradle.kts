@@ -5,4 +5,5 @@ plugins {
 dependencies {
     compileOnly(project(":modules:vanilla"))
     compileOnly(project(":modules:settings"))
+    compileOnly(project(":modules:utils"))
 }

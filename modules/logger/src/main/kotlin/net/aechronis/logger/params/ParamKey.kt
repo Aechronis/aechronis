@@ -9,11 +9,8 @@ enum class ParamKey(
     RADIUS(listOf("r", "radius"), "block radius"),
     CHUNK_RADIUS(listOf("cr", "chunkradius"), "chunk radius"),
     ACTION(listOf("a", "actions"), "action(s)"),
-    INCLUDE(listOf("i", "include"), "include block(s)"),
+    INCLUDE(listOf("b", "i", "include"), "include block(s)"),
     EXCLUDE(listOf("e", "exclude"), "exclude block(s)"),
-    SOURCE(listOf("s", "source"), "feature source (routes lookup to feature log)"),
-    CONTEXT(listOf("c", "context"), "block source/context"),
-    ORIGIN(listOf("o", "origin"), "recording origin"),
     ;
 
     companion object {

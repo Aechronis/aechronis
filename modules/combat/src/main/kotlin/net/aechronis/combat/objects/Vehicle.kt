@@ -10,10 +10,13 @@ import net.aechronis.combat.utils.Mounts
 import net.aechronis.combat.utils.VehicleCameraDistance
 import net.aechronis.combat.utils.rotatePoint
 import net.aechronis.server.modules.ModuleScheduler
+import net.aechronis.utils.events.ActivityLogEvent
+import net.aechronis.utils.events.callLogEvent
 import net.kyori.adventure.nbt.CompoundBinaryTag
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.ShadowColor
 import net.kyori.adventure.text.format.TextColor
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.kyori.adventure.title.Title
 import net.minestom.server.MinecraftServer
 import net.minestom.server.component.DataComponents
@@ -276,6 +279,7 @@ open class Vehicle(
                             val entity = spawn(player, pos)
                             itemHealth(held)?.let { VehicleRegistry.runtime(entity)?.restore(it, null) }
                             itemWeaponAmmo(held)?.let { restoreWeaponAmmo(entity, it) }
+                            logActivity("vehicle_place", player, entity)
 
                             player.itemInMainHand =
                                 if (held.amount() <= 1) ItemStack.AIR else held.withAmount(held.amount() - 1)
@@ -341,6 +345,7 @@ open class Vehicle(
 
                     if (time <= 0) {
                         val stack = packedItemStack(entity)
+                        logActivity("vehicle_pickup", player, entity)
                         unload(entity)
                         if (!player.inventory.addItemStack(stack)) player.dropItem(stack)
                         Combat.playerStates[player]?.cancelPlacement()
@@ -657,7 +662,22 @@ open class Vehicle(
         entity: Entity,
         attacker: Player? = null,
         weapon: Component? = null,
-    ) = removeRuntimeEntity(entity)
+    ) {
+        logActivity("vehicle_destroy", attacker, entity, weapon?.let { PlainTextComponentSerializer.plainText().serialize(it) })
+        removeRuntimeEntity(entity)
+    }
+
+    private fun logActivity(
+        kind: String,
+        player: Player?,
+        entity: Entity,
+        detail: String? = null,
+    ) {
+        val instance = entity.instance ?: return
+        callLogEvent(
+            ActivityLogEvent(player?.uuid, player?.username ?: "#environment", null, kind, name, detail, instance, entity.position),
+        )
+    }
 
     /** Removes a live vehicle for module teardown without invoking destruction effects. */
     internal fun unload(entity: Entity) {

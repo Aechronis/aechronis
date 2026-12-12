@@ -1,6 +1,9 @@
 package net.aechronis.logger.objects
 
-import net.aechronis.logger.utils.LogMetadata
+import net.aechronis.logger.model.RowRef
+import net.aechronis.logger.model.SnapshotAction
+import net.aechronis.logger.model.SnapshotRow
+import net.aechronis.logger.utils.ItemCodec
 import net.minestom.server.inventory.PlayerInventory
 import net.minestom.server.item.ItemStack
 import java.util.UUID
@@ -12,26 +15,24 @@ fun snapshotItems(inventory: PlayerInventory): List<ItemStack> =
         if (slot in survivalInventorySlots) inventory.getItemStack(slot) else ItemStack.AIR
     }
 
-enum class InventorySnapshotAction(
-    val value: String,
-) {
-    DEATH("death"),
-    LOGIN("login"),
-    LOGOUT("logout"),
-    ;
-
-    companion object {
-        fun fromValue(value: String): InventorySnapshotAction = entries.first { it.value == value }
-    }
-}
-
 data class InventorySnapshot(
+    val ref: RowRef,
     val timestamp: Long,
     val playerUuid: UUID,
     val playerName: String,
-    val action: InventorySnapshotAction,
+    val action: SnapshotAction,
     val items: List<ItemStack>,
-    val source: String = LogMetadata.LOGGER,
-    val origin: String = LogMetadata.LOGGER,
-    val id: Long = 0,
-)
+) {
+    /** Shown to staff: the week file and rowid. */
+    val id: String get() = "${ref.week}/${ref.id}"
+
+    val actionName: String get() = action.name.lowercase()
+
+    companion object {
+        /** Null for a row without a player uuid, which capture never writes. */
+        fun of(row: SnapshotRow): InventorySnapshot? =
+            row.actor.uuid?.let { uuid ->
+                InventorySnapshot(row.ref, row.ts, uuid, row.actor.name, row.action, ItemCodec.decodeInventory(row.data))
+            }
+    }
+}

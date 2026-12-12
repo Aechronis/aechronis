@@ -1,6 +1,7 @@
 package net.aechronis.bundles
 
 import net.aechronis.bundles.listeners.BundleListener
+import net.aechronis.utils.ItemOrigin
 import net.aechronis.utils.ItemTransport.MAX_ITEM_NBT_BYTES
 import net.aechronis.utils.ItemTransport.isSafeForTransport
 import net.kyori.adventure.nbt.BinaryTagTypes
@@ -91,7 +92,10 @@ object Bundles {
         if (stored.isEmpty() || stored.size > config.maxItemStacks) return
         if (stored.any { !isSafeForTransport(it.item) }) return
 
-        val filled = makeBundle(held, stored.associate { it.slot to it.item })
+        // A bundle holding staff-made items carries their mark, so the logger flags moves of the bundle too.
+        val origin = stored.firstNotNullOfOrNull { ItemOrigin.origin(it.item) }
+        val bundle = makeBundle(held, stored.associate { it.slot to it.item })
+        val filled = origin?.let { ItemOrigin.withOrigin(bundle, it) } ?: bundle
         if (!isSafeForTransport(filled)) return
 
         stored.forEach { player.inventory.setItemStack(it.slot, ItemStack.AIR) }

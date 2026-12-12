@@ -3,6 +3,7 @@ package net.aechronis.punishments
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import net.aechronis.utils.events.logActivity
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.minestom.server.MinecraftServer
@@ -269,6 +270,9 @@ object Punishments {
             }
         repository.know(target.uuid, target.name)
         val records = repository.insert(drafts, target.lastIp)
+        records.forEach {
+            log(staff, it.uuid, it.name, "issue ${it.type.name.lowercase()} ${it.length?.let(::formatDuration) ?: "-"} ${it.reason}")
+        }
         Enforcement.issued(records, target.lastIp)
         notifyListeners(records)
         return records
@@ -312,7 +316,10 @@ object Punishments {
     ): Pair<List<Record>, Int> {
         val lifted = repository.latestOffence(target.uuid, infraction)?.let { lift(it, staff, reason) }.orEmpty()
         val strikes = repository.addStrikes(target.uuid, infraction, -1)
-        if (lifted.isEmpty()) notice("Strike removed", target.name, infraction, strikes, staff, reason, -1)
+        if (lifted.isEmpty()) {
+            log(staff, target.uuid, target.name, "edit strikes -1 ${infraction.name.lowercase()} $reason")
+            notice("Strike removed", target.name, infraction, strikes, staff, reason, -1)
+        }
         return lifted to strikes
     }
 
@@ -334,6 +341,7 @@ object Punishments {
         reason: String,
     ): List<Record> {
         val lifted = repository.revokeOffence(offence, staff.name, reason)
+        lifted.forEach { log(staff, it.uuid, it.name, "remove ${it.type.name.lowercase()} $reason") }
         lifted.map { it.uuid }.distinct().forEach(Enforcement::refreshMute)
         if (lifted.isNotEmpty()) notifyListeners(repository.offence(offence))
         return lifted
@@ -348,6 +356,7 @@ object Punishments {
         reason: String,
     ): Int {
         val strikes = repository.addStrikes(target.uuid, infraction, delta)
+        log(staff, target.uuid, target.name, "edit strikes ${if (delta > 0) "+" else ""}$delta ${infraction.name.lowercase()} $reason")
         notice(if (delta > 0) "Strike added" else "Strike removed", target.name, infraction, strikes, staff, reason, delta)
         return strikes
     }
@@ -389,6 +398,21 @@ object Punishments {
         offence: String,
         text: String,
     ): List<Record> = repository.addEvidence(offence, text).also(::notifyListeners)
+
+    /** A `punish` activity row by [staff] (the console when it has no uuid) on [target]. */
+    private fun log(
+        staff: Staff,
+        target: UUID,
+        name: String,
+        detail: String,
+    ) = logActivity(
+        "punish",
+        staff.uuid?.let(MinecraftServer.getConnectionManager()::getOnlinePlayerByUuid),
+        target,
+        name,
+        detail,
+        actorName = staff.name.takeIf { staff.uuid != null } ?: "#console",
+    )
 
     private fun broadcast(
         name: String,

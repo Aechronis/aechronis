@@ -60,6 +60,7 @@ dependencies {
     runtimeOnly(libs.netty.epoll)
 
     implementation(libs.h2)
+    implementation(libs.sqlite.jdbc)
     runtimeOnly(libs.mariadb)
     implementation(libs.hikari)
     implementation(libs.slf4j.simple)

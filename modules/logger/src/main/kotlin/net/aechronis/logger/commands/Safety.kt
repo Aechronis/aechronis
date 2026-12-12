@@ -1,6 +1,6 @@
 package net.aechronis.logger.commands
 
-import net.aechronis.logger.objects.RollbackSafety
+import net.aechronis.logger.rollback.RollbackSafety
 import net.aechronis.utils.Command
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor

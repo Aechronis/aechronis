@@ -18,6 +18,8 @@ import net.aechronis.nodes.utils.Tinker
 import net.aechronis.nodes.utils.TinkerHit
 import net.aechronis.nodes.war.FlagWar
 import net.aechronis.server.Server
+import net.aechronis.utils.events.BlockLogAction
+import net.aechronis.utils.events.logPlayerBlockChange
 import net.minestom.server.coordinate.BlockVec
 import net.minestom.server.entity.Player
 import net.minestom.server.entity.PlayerHand
@@ -110,6 +112,10 @@ object NodesTinkerListener {
                 return
             }
         }
-        changes.forEach { (at, block) -> instance.setBlock(at, block) }
+        changes.forEach { (at, block) ->
+            val old = instance.getBlock(at)
+            instance.setBlock(at, block)
+            logPlayerBlockChange(player, if (block.air()) BlockLogAction.BREAK else BlockLogAction.PLACE, instance, at, old, block)
+        }
     }
 }

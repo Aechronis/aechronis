@@ -7,6 +7,10 @@ import net.aechronis.combat.utils.CombatDamageKind
 import net.aechronis.combat.utils.Particles
 import net.aechronis.combat.utils.Ray
 import net.aechronis.combat.utils.withCombatAttribution
+import net.aechronis.utils.events.BlockChangeLogEvent
+import net.aechronis.utils.events.BlockLogAction
+import net.aechronis.utils.events.LoggedBlockChange
+import net.aechronis.utils.events.callLogEvent
 import net.minestom.server.coordinate.BlockVec
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.entity.Entity
@@ -63,13 +67,31 @@ internal class GunShot(
         val vehicleDistance = vehicleHit?.t ?: Double.POSITIVE_INFINITY
 
         fun breakPiercedBefore(distance: Double) {
-            for ((position, hit) in pierced) {
-                if (hit.t >= distance) continue
-                // The vanilla block-break effect: the block's own break sound and particles.
-                instance.sendGroupedPacket(
-                    WorldEventPacket(WorldEvent.PARTICLES_DESTROY_BLOCK.id(), position, hit.obj.stateId(), false),
-                )
-                BlockRestoreManager.temporarilyReplace(instance, position, hit.obj, Block.AIR)
+            val broken = ArrayList<LoggedBlockChange>()
+            try {
+                for ((position, hit) in pierced) {
+                    if (hit.t >= distance) continue
+                    // The vanilla block-break effect: the block's own break sound and particles.
+                    instance.sendGroupedPacket(
+                        WorldEventPacket(WorldEvent.PARTICLES_DESTROY_BLOCK.id(), position, hit.obj.stateId(), false),
+                    )
+                    BlockRestoreManager.temporarilyReplace(instance, position, hit.obj, Block.AIR)
+                    broken += LoggedBlockChange(position, hit.obj, Block.AIR)
+                }
+            } finally {
+                if (broken.isNotEmpty()) {
+                    val player = shooter as? Player
+                    callLogEvent(
+                        BlockChangeLogEvent(
+                            instance,
+                            player?.uuid,
+                            player?.username ?: "#bullet",
+                            BlockLogAction.EXPLODE,
+                            "bullet",
+                            broken,
+                        ),
+                    )
+                }
             }
         }
 

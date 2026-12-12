@@ -7,6 +7,7 @@ import net.aechronis.server.modules.ModuleCommands
 import net.aechronis.server.modules.ModuleEvents
 import net.aechronis.server.modules.ModuleStartupTimings.measure
 import net.aechronis.utils.Command
+import net.aechronis.utils.events.logActivity
 import net.aechronis.vanilla.managers.Storage
 import net.aechronis.vanilla.objects.StorageContents
 import net.kyori.adventure.key.Key
@@ -14,6 +15,7 @@ import net.kyori.adventure.nbt.CompoundBinaryTag
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.minestom.server.MinecraftServer
+import net.minestom.server.command.CommandSender
 import net.minestom.server.component.DataComponents
 import net.minestom.server.coordinate.Vec
 import net.minestom.server.dialog.Dialog
@@ -62,19 +64,31 @@ object Economy {
 
     fun coinBalance(uuid: UUID): Long? = coins.balance(uuid)
 
+    /** [reason] makes it an `economy` log row; mining rewards pass none (frequent, and the audit diffs balances). */
     fun addCoins(
         player: Player,
         amount: Long,
+        reason: String? = null,
     ): Long {
         require(amount > 0L) { "Coin reward must be positive" }
         rememberPlayer(player)
-        return checkNotNull(coins.add(player.uuid, amount)) { "Could not credit coins to ${player.username}" }
+        val balance = checkNotNull(coins.add(player.uuid, amount)) { "Could not credit coins to ${player.username}" }
+        reason?.let { logEconomy(null, player.uuid, amount, "coins", it) }
+        return balance
     }
 
     fun removeCoins(
         uuid: UUID,
         amount: Long,
-    ): Boolean = coins.remove(uuid, amount)
+        reason: String? = null,
+    ): Boolean =
+        coins.remove(uuid, amount).also { removed ->
+            if (removed &&
+                reason != null
+            ) {
+                logEconomy(null, uuid, -amount, "coins", reason)
+            }
+        }
 
     /** Offline-safe, keyed by UUID. Null if the player has never joined. */
     fun balance(uuid: UUID): Long? = repository.balance(uuid)
@@ -101,13 +115,51 @@ object Economy {
         uuid: UUID,
         product: String,
         cost: Long,
-    ): UUID? = repository.purchase(uuid, product, cost)
+    ): UUID? = purchase(uuid, product, cost)
 
     /** Returns false if the player row vanished. */
     fun refund(
         uuid: UUID,
         amount: Long,
-    ): Boolean = repository.adjust(uuid, amount) != null
+    ): Boolean = adjust(null, uuid, amount, "refund") != null
+
+    private fun purchase(
+        uuid: UUID,
+        product: String,
+        cost: Long,
+    ): UUID? = repository.purchase(uuid, product, cost)?.also { logEconomy(null, uuid, -cost, "gems", "purchase $product") }
+
+    /** A gem change outside a purchase, logged with who made it ([actor], null for the system or the player). */
+    internal fun adjust(
+        actor: CommandSender?,
+        uuid: UUID,
+        delta: Long,
+        reason: String,
+    ): Long? = repository.adjust(uuid, delta)?.also { logEconomy(actor, uuid, delta, "gems", reason) }
+
+    /**
+     * An `economy` activity row: the [target]'s balance moved by [delta]. The actor is [actor] (an admin), else
+     * the target when online (their own purchase), else `#system`.
+     */
+    private fun logEconomy(
+        actor: CommandSender?,
+        target: UUID,
+        delta: Long,
+        currency: String,
+        reason: String,
+    ) {
+        val online = MinecraftServer.getConnectionManager().getOnlinePlayerByUuid(target)
+        val by = actor ?: online
+        val sign = if (delta > 0) "+" else ""
+        logActivity(
+            "economy",
+            by,
+            target,
+            online?.username ?: target.toString(),
+            "$sign$delta $currency $reason",
+            actorName = if (by == null) "#system" else null,
+        )
+    }
 
     fun grantReward(
         player: Player,
@@ -289,7 +341,7 @@ object Economy {
         val multiplier = session.amount
         if (session.screen != ShopScreen.BOOST_CONFIRM || multiplier !in type.range) return
         val price = type.price(multiplier)
-        val transaction = repository.purchase(player.uuid, "${type.command}:$multiplier:1h", price)
+        val transaction = purchase(player.uuid, "${type.command}:$multiplier:1h", price)
         if (transaction == null) {
             sessions.remove(player.uuid, session)
             player.sendMessage(Component.text("You need $price gems for this boost.", NamedTextColor.RED))
@@ -307,7 +359,7 @@ object Economy {
                     ),
                 )
             }.onFailure { error ->
-                repository.adjust(player.uuid, price)
+                adjust(null, player.uuid, price, "refund boost")
                 sessions.remove(player.uuid, session)
                 player.sendMessage(
                     Component.text("Boost could not be activated; your gems were refunded: ${error.message}", NamedTextColor.RED),
@@ -386,7 +438,7 @@ object Economy {
             contents.inventory.setItemStack(slot, stack)
         }
 
-        val transaction = repository.purchase(player.uuid, "block-barrel:${material.key().value()}", BLOCK_BARREL_COST)
+        val transaction = purchase(player.uuid, "block-barrel:${material.key().value()}", BLOCK_BARREL_COST)
         if (transaction == null) {
             player.sendMessage(Component.text("You need $BLOCK_BARREL_COST gems for a barrel of blocks.", NamedTextColor.RED))
             return
@@ -688,7 +740,7 @@ private class GemCommand(
             val delta = if (context[action] == "give") context[amount] else -context[amount]
             // A purchase can arrive before the buyer's first join.
             if (delta > 0) repository.ensureAccount(target.uuid)
-            val balance = repository.adjust(target.uuid, delta)
+            val balance = Economy.adjust(sender, target.uuid, delta, "admin ${context[action]}")
             if (balance == null) {
                 sender.sendMessage(Component.text("${target.name} does not have enough gems.", NamedTextColor.RED))
                 return@addSenderSyntax

@@ -2,22 +2,12 @@ package net.aechronis.logger.params
 
 import net.kyori.adventure.text.Component
 import net.minestom.server.MinecraftServer
-import net.minestom.server.command.CommandSender
-import net.minestom.server.command.builder.CommandContext
 import net.minestom.server.command.builder.suggestion.Suggestion
 import net.minestom.server.command.builder.suggestion.SuggestionEntry
 import net.minestom.server.instance.block.Block
 
+/** Tab completion for `key:value` lookup and rollback tokens; each command passes the action words and flags it accepts. */
 object LookupSuggestions {
-    private val actionValues =
-        listOf(
-            "block",
-            "+block",
-            "-block",
-            "container",
-            "+container",
-            "-container",
-        )
     private val timeHints = listOf("1h", "30m", "7d")
     private val radiusHints = listOf("10", "#global")
     private val chunkRadiusHints = listOf("1", "2", "3")
@@ -28,15 +18,15 @@ object LookupSuggestions {
     }
 
     fun suggest(
-        sender: CommandSender,
-        @Suppress("UNUSED_PARAMETER") context: CommandContext,
         suggestion: Suggestion,
+        actions: Collection<String>,
+        flags: List<String>,
     ) {
         val input = suggestion.getInput()
         val token = input.substring(input.lastIndexOf(' ') + 1)
 
         if (token.startsWith('#')) {
-            listOf("#preview", "#force", "#verbose", "#silent")
+            flags
                 .filter { it.startsWith(token, ignoreCase = true) }
                 .forEach { suggestion.addEntry(SuggestionEntry(it)) }
             return
@@ -57,25 +47,16 @@ object LookupSuggestions {
 
         when (key) {
             ParamKey.USER -> {
-                addValues(suggestion, keyPart, value, MinecraftServer.getConnectionManager().onlinePlayers.map { it.username })
+                addValues(
+                    suggestion,
+                    keyPart,
+                    value,
+                    MinecraftServer.getConnectionManager().onlinePlayers.map { it.username } + ParamManager.STAFF,
+                )
             }
 
             ParamKey.ACTION -> {
-                val source = sourceTokenIn(input)
-                val candidates = if (source != null) FeatureSourceRegistry.actionsFor(source) else actionValues
-                addValues(suggestion, keyPart, value, candidates)
-            }
-
-            ParamKey.SOURCE -> {
-                addValues(suggestion, keyPart, value, FeatureSourceRegistry.sources())
-            }
-
-            ParamKey.CONTEXT -> {
-                addValues(suggestion, keyPart, value, listOf("logger", "worldedit"))
-            }
-
-            ParamKey.ORIGIN -> {
-                addValues(suggestion, keyPart, value, listOf("logger"))
+                addValues(suggestion, keyPart, value, actions.toList())
             }
 
             ParamKey.TIME -> {
@@ -90,21 +71,15 @@ object LookupSuggestions {
                 addValues(suggestion, keyPart, value, chunkRadiusHints)
             }
 
-            ParamKey.INCLUDE, ParamKey.EXCLUDE -> {
+            ParamKey.INCLUDE -> {
                 addValues(suggestion, keyPart, value, blockIds)
+            }
+
+            ParamKey.EXCLUDE -> {
+                addValues(suggestion, keyPart, value, listOf(ParamManager.STAFF) + blockIds)
             }
         }
     }
-
-    private fun sourceTokenIn(input: String): String? =
-        input
-            .split(' ')
-            .firstNotNullOfOrNull { word ->
-                val colon = word.indexOf(':')
-                if (colon < 0) return@firstNotNullOfOrNull null
-                val key = ParamKey.fromKey(word.substring(0, colon))
-                if (key == ParamKey.SOURCE) word.substring(colon + 1) else null
-            }
 
     private fun addValues(
         suggestion: Suggestion,

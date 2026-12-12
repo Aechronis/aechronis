@@ -1,6 +1,8 @@
 package net.aechronis.logger.objects
 
 import net.aechronis.logger.Logger
+import net.aechronis.logger.model.SnapshotAction
+import net.aechronis.logger.rollback.RollbackActor
 import net.aechronis.server.hasPermission
 import net.aechronis.server.modules.ModuleScheduler
 import net.kyori.adventure.text.Component
@@ -47,7 +49,7 @@ private data class SnapshotDetailSession(
     override val inventory: Inventory,
     override val targetName: String,
     val listPage: Int,
-    val snapshotId: Long,
+    val snapshot: InventorySnapshot,
     val busy: AtomicBoolean = AtomicBoolean(),
 ) : SnapshotViewSession
 
@@ -94,8 +96,9 @@ object SnapshotViewer {
     ) {
         if (page < 0) return
         viewer.sendMessage(Component.text("[Logger] loading snapshots...", NamedTextColor.GRAY))
-        Logger.inventorySnapshot
-            .findByPlayerNameAsync(targetName, SNAPSHOTS_PER_PAGE + 1, page * SNAPSHOTS_PER_PAGE)
+        Logger.store
+            .snapshots(targetName, (page + 1) * SNAPSHOTS_PER_PAGE + 1)
+            .thenApply { rows -> rows.drop(page * SNAPSHOTS_PER_PAGE).mapNotNull(InventorySnapshot::of) }
             .whenComplete { rows, failure ->
                 ModuleScheduler.scheduleNextTick {
                     if (!viewer.isOnline) return@scheduleNextTick
@@ -168,7 +171,7 @@ object SnapshotViewer {
         val inventory =
             Inventory(
                 InventoryType.CHEST_6_ROW,
-                Component.text("${snapshot.playerName} ${snapshot.action.value}", NamedTextColor.DARK_GREEN),
+                Component.text("${snapshot.playerName} ${snapshot.actionName}", NamedTextColor.DARK_GREEN),
             )
         inventory.setItemStack(2, snapshot.items[41])
         inventory.setItemStack(3, snapshot.items[42])
@@ -195,7 +198,7 @@ object SnapshotViewer {
                     inventory = inventory,
                     targetName = snapshot.playerName,
                     listPage = listPage,
-                    snapshotId = snapshot.id,
+                    snapshot = snapshot,
                 )
         }
     }
@@ -220,43 +223,33 @@ object SnapshotViewer {
             return
         }
         if (!session.busy.compareAndSet(false, true)) return
-        Logger.inventorySnapshot.findByIdAsync(session.snapshotId).whenComplete { snapshot, lookupFailure ->
-            ModuleScheduler.scheduleNextTick {
-                if (!viewer.isOnline) return@scheduleNextTick
-                if (lookupFailure != null || snapshot == null) {
-                    session.busy.set(false)
-                    viewer.sendMessage(Component.text("[Logger] snapshot no longer exists", NamedTextColor.RED))
-                    return@scheduleNextTick
+        sessions.remove(viewer.uuid, session)
+        viewer.closeInventory()
+        viewer.sendMessage(Component.text("[Logger] restoring snapshot...", NamedTextColor.GRAY))
+        Logger.rollbackService
+            .restoreSnapshotAsync(RollbackActor(viewer.uuid, viewer.username), session.snapshot)
+            .whenComplete { result, restoreFailure ->
+                if (restoreFailure != null) {
+                    val cause = generateSequence(restoreFailure) { it.cause }.last()
+                    viewer.sendMessage(Component.text("[Logger] snapshot restore failed: ${cause.message}", NamedTextColor.RED))
+                } else {
+                    viewer.sendMessage(
+                        Component.text(
+                            "[Logger] snapshot restored: ${result.appliedCount} slots changed. Use /logger undo to reverse it.",
+                            NamedTextColor.GOLD,
+                        ),
+                    )
                 }
-                sessions.remove(viewer.uuid, session)
-                viewer.closeInventory()
-                viewer.sendMessage(Component.text("[Logger] restoring snapshot...", NamedTextColor.GRAY))
-                Logger.rollbackService
-                    .restoreSnapshotAsync(RollbackActor(viewer.uuid, viewer.username), snapshot)
-                    .whenComplete { result, restoreFailure ->
-                        if (restoreFailure != null) {
-                            val cause = generateSequence(restoreFailure) { it.cause }.last()
-                            viewer.sendMessage(Component.text("[Logger] snapshot restore failed: ${cause.message}", NamedTextColor.RED))
-                        } else {
-                            viewer.sendMessage(
-                                Component.text(
-                                    "[Logger] snapshot restored: ${result.appliedCount} slots changed. Use /logger undo to reverse it.",
-                                    NamedTextColor.GOLD,
-                                ),
-                            )
-                        }
-                    }
             }
-        }
     }
 
     private fun snapshotIcon(snapshot: InventorySnapshot): ItemStack =
         ItemStack
-            .of(if (snapshot.action == InventorySnapshotAction.DEATH) Material.REDSTONE else Material.CLOCK)
+            .of(if (snapshot.action == SnapshotAction.DEATH) Material.REDSTONE else Material.CLOCK)
             .withCustomName(
                 Component.text(
-                    "${snapshot.action.value.replaceFirstChar(Char::uppercase)} snapshot",
-                    if (snapshot.action == InventorySnapshotAction.DEATH) NamedTextColor.RED else NamedTextColor.GREEN,
+                    "${snapshot.actionName.replaceFirstChar(Char::uppercase)} snapshot",
+                    if (snapshot.action == SnapshotAction.DEATH) NamedTextColor.RED else NamedTextColor.GREEN,
                 ),
             ).withLore(
                 Component.text(snapshotTimeFormat.format(Instant.ofEpochMilli(snapshot.timestamp)), NamedTextColor.GRAY),

@@ -1,6 +1,8 @@
 package net.aechronis.staff.managers
 
 import net.aechronis.server.modules.ModuleEvents
+import net.aechronis.utils.ItemOrigin
+import net.aechronis.utils.events.logActivity
 import net.aechronis.vanilla.managers.Commands
 import net.kyori.adventure.text.Component
 import net.minestom.server.MinecraftServer
@@ -45,7 +47,9 @@ object InventoryViews {
         }
         if (!viewer.openInventory(inv)) {
             removeView(inv)
+            return
         }
+        logActivity("invsee", viewer, target.uuid, target.username, "opened inventory")
     }
 
     internal fun synchronizeInventoryChange(
@@ -60,6 +64,7 @@ object InventoryViews {
             val target = sourceView?.let(viewing::get)
             if (target != null) {
                 if (slot !in 0 until MIRRORED_SLOTS) return
+                logMove(sourceView, target, target.inventory.getItemStack(playerSlot(slot)), item)
                 setWithoutSynchronization(target.inventory, playerSlot(slot), item)
                 for ((view, viewedPlayer) in viewing) {
                     if (view !== sourceView && viewedPlayer === target) {
@@ -75,6 +80,34 @@ object InventoryViews {
                     setWithoutSynchronization(view, viewSlot, item)
                 }
             }
+        }
+    }
+
+    /** A staff edit of [target]'s inventory through a view, as `invsee` rows: what left or entered the slot. */
+    private fun logMove(
+        view: Inventory,
+        target: Player,
+        old: ItemStack,
+        new: ItemStack,
+    ) {
+        val viewer = view.viewers.firstOrNull()
+        val changes =
+            if (old.isSimilar(new)) {
+                listOf(old to new.amount() - old.amount())
+            } else {
+                listOf(old to -old.amount(), new to new.amount())
+            }
+        for ((stack, amount) in changes) {
+            if (stack.isAir || amount == 0) continue
+            val verb = if (amount < 0) "took" else "put"
+            val tainted = if (ItemOrigin.isTainted(stack)) " (staff-made)" else ""
+            logActivity(
+                "invsee",
+                viewer,
+                target.uuid,
+                target.username,
+                "$verb ${kotlin.math.abs(amount)}x ${stack.material().key().asString()}$tainted",
+            )
         }
     }
 
@@ -125,7 +158,10 @@ object InventoryViews {
     ) {
         Commands.openEnderChest(viewer, target)
         val inventory = Commands.getEnderChest(target)
-        if (viewer.openInventory === inventory) enderChestViews[viewer] = inventory
+        if (viewer.openInventory === inventory) {
+            enderChestViews[viewer] = inventory
+            logActivity("invsee", viewer, target.uuid, target.username, "opened ender chest")
+        }
     }
 
     private fun onClose(event: InventoryCloseEvent) {

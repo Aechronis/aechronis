@@ -1,17 +1,16 @@
 package net.aechronis.logger.commands
 
 import net.aechronis.logger.Logger
-import net.aechronis.logger.objects.PendingRollbackRegistry
-import net.aechronis.logger.objects.RollbackDomain
-import net.aechronis.logger.objects.RollbackOperationKind
-import net.aechronis.logger.objects.RollbackSafety
-import net.aechronis.logger.objects.showRollbackPreview
-import net.aechronis.logger.params.LookupQuery
 import net.aechronis.logger.params.LookupSuggestions
-import net.aechronis.logger.params.ParamManager
-import net.aechronis.logger.params.ParseResult
-import net.aechronis.logger.utils.RollbackExecution
-import net.aechronis.logger.utils.parseMutation
+import net.aechronis.logger.params.ParamKey
+import net.aechronis.logger.query.QueryParser
+import net.aechronis.logger.rollback.PendingRollbackRegistry
+import net.aechronis.logger.rollback.RollbackExecution
+import net.aechronis.logger.rollback.RollbackOperationKind
+import net.aechronis.logger.rollback.RollbackSafety
+import net.aechronis.logger.rollback.showRollbackPreview
+import net.aechronis.logger.storage.Tables
+import net.aechronis.server.Server
 import net.aechronis.server.hasPermission
 import net.aechronis.server.modules.ModulePermissions
 import net.aechronis.utils.Command
@@ -19,6 +18,14 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.minestom.server.command.builder.arguments.ArgumentType
 import net.minestom.server.entity.Player
+
+/**
+ * Every `a:` word of the rollbackable tables except clicks, which are never rolled back. Without `a:`,
+ * explosions and regen stay out: they heal on their own.
+ */
+private val ROLLBACK_ACTIONS = Tables.block.actions.keys - "click" + Tables.container.actions.keys
+private val DEFAULT_ACTIONS = setOf("block", "container")
+private val ROLLBACK_FLAGS = listOf("#preview", "#force", "#global")
 
 const val MUTATION_USAGE =
     "Usage: /logger <rollback|restore> u:<user> t:<time> r:<radius> a:<action> i:<include> e:<exclude> [#preview] [#force]"
@@ -33,8 +40,8 @@ open class LoggerMutationCommand(
         ModulePermissions.register("$permission.force", "$permission.confirm")
         setDefaultExecutor { sender, _ -> sender.sendMessage(Component.text(MUTATION_USAGE, NamedTextColor.GOLD)) }
         val params =
-            ArgumentType.StringArray("params").setSuggestionCallback { sender, context, suggestion ->
-                LookupSuggestions.suggest(sender, context, suggestion)
+            ArgumentType.StringArray("params").setSuggestionCallback { _, _, suggestion ->
+                LookupSuggestions.suggest(suggestion, ROLLBACK_ACTIONS, ROLLBACK_FLAGS)
             }
 
         addSyntax({ sender: Player, context ->
@@ -50,112 +57,81 @@ open class LoggerMutationCommand(
                 )
                 return@addSyntax
             }
-
-            val flags = tokens.filter { it.startsWith('#') }.map { it.lowercase() }.toSet()
-            val unknownFlags = flags - setOf("#preview", "#force", "#verbose", "#silent")
-            if (unknownFlags.isNotEmpty()) {
-                sender.sendMessage(Component.text("Unknown flag: ${unknownFlags.first()}", NamedTextColor.RED))
-                return@addSyntax
-            }
-            if ("#force" in flags && !sender.hasPermission("$permission.force")) {
-                sender.sendMessage(Component.text("You don't have permission to force operations", NamedTextColor.RED))
-                return@addSyntax
-            }
-
-            val mutation = parseMutation(tokens.filterNot { it.startsWith('#') }.toTypedArray())
-            if (mutation.error != null) {
-                sender.sendMessage(Component.text(mutation.error, NamedTextColor.RED))
-                return@addSyntax
-            }
-            when (val parsed = ParamManager.parse(mutation.parserTokens)) {
-                is ParseResult.Err -> {
-                    sender.sendMessage(Component.text(parsed.message, NamedTextColor.RED))
-                    sender.sendMessage(Component.text(MUTATION_USAGE, NamedTextColor.GRAY))
-                }
-
-                is ParseResult.Ok -> {
-                    val query = parsed.query
-                    if (query !is LookupQuery.Block) {
-                        sender.sendMessage(Component.text("Only block history can currently be mutated", NamedTextColor.RED))
-                        return@addSyntax
-                    }
-                    val targetTs = query.params.since
-                    if (targetTs == null) {
-                        sender.sendMessage(Component.text("t:<duration> is required", NamedTextColor.RED))
-                        return@addSyntax
-                    }
-                    val instance = sender.instance
-                    if (instance == null) {
-                        sender.sendMessage(Component.text("[Logger] you must be in an instance", NamedTextColor.RED))
-                        return@addSyntax
-                    }
-                    val effectiveParams =
-                        if (query.params.radius == null && query.params.chunkRadius == null && !query.params.global) {
-                            query.params.copy(radius = Logger.config.defaultRollbackRadius)
-                        } else {
-                            query.params
-                        }
-                    if (RollbackDomain.STORAGE in mutation.selection.domains && !effectiveParams.global) {
-                        sender.sendMessage(
-                            Component.text("[Logger] storage operations require r:#global", NamedTextColor.RED),
-                        )
-                        return@addSyntax
-                    }
-                    val sourceScopedStorage =
-                        mutation.selection.domains == setOf(RollbackDomain.STORAGE) && effectiveParams.source != null
-                    if (
-                        effectiveParams.global &&
-                        effectiveParams.users.isEmpty() &&
-                        !sourceScopedStorage
-                    ) {
-                        sender.sendMessage(Component.text("[Logger] global operations require u:<user>", NamedTextColor.RED))
-                        return@addSyntax
-                    }
-                    if (
-                        RollbackDomain.STORAGE in mutation.selection.domains &&
-                        effectiveParams.users.isEmpty() &&
-                        effectiveParams.source == null
-                    ) {
-                        sender.sendMessage(Component.text("[Logger] storage operations require u:<user> or c:<source>", NamedTextColor.RED))
-                        return@addSyntax
-                    }
-                    sender.sendMessage(Component.text("[Logger] searching history...", NamedTextColor.GRAY))
-                    Logger.rollbackService
-                        .computePlanAsync(
-                            kind,
-                            effectiveParams,
-                            targetTs,
-                            instance.uuid,
-                            sender.position,
-                            safeMode = "#force" !in flags,
-                            selection = mutation.selection,
-                        ).whenComplete { plan, failure ->
-                            if (failure != null) {
-                                RollbackExecution.reportFailure(sender, "preview failed", failure)
-                                return@whenComplete
-                            }
-                            when {
-                                plan.totalChangeCount == 0 -> {
-                                    sender.sendMessage(Component.text("[Logger] no matching changes", NamedTextColor.GRAY))
-                                }
-
-                                "#preview" in flags -> {
-                                    showRollbackPreview(sender, plan, null)
-                                }
-
-                                RollbackSafety.enabled(sender.uuid) -> {
-                                    val token = PendingRollbackRegistry.register(sender.uuid, plan)
-                                    showRollbackPreview(sender, plan, token)
-                                }
-
-                                else -> {
-                                    RollbackExecution.execute(sender, plan)
-                                }
-                            }
-                        }
-                }
-            }
+            plan(sender, tokens.toList())
         }, params)
+    }
+
+    private fun plan(
+        sender: Player,
+        tokens: List<String>,
+    ) {
+        val flags = tokens.filter { it.startsWith('#') }.map { it.lowercase() }.toSet()
+        (flags - ROLLBACK_FLAGS.toSet()).firstOrNull()?.let {
+            sender.sendMessage(Component.text("Unknown flag: $it", NamedTextColor.RED))
+            return
+        }
+        if ("#force" in flags && !sender.hasPermission("$permission.force")) {
+            sender.sendMessage(Component.text("You don't have permission to force operations", NamedTextColor.RED))
+            return
+        }
+        val instance = sender.instance
+        if (instance == null || instance.uuid != Server.primaryWorldInstanceId) {
+            sender.sendMessage(Component.text("[Logger] this world is not logged", NamedTextColor.RED))
+            return
+        }
+        val params = tokens.filterNot { it.startsWith('#') && it.lowercase() != "#global" }
+        val scoped =
+            "#global" in flags ||
+                params.any { ParamKey.fromKey(it.substringBefore(':')) in setOf(ParamKey.RADIUS, ParamKey.CHUNK_RADIUS) }
+        val position = sender.position
+        val lookup =
+            try {
+                QueryParser.parse(
+                    if (scoped) params else params + "r:${Logger.config.defaultRollbackRadius}",
+                    position.blockX(),
+                    position.blockY(),
+                    position.blockZ(),
+                )
+            } catch (error: IllegalArgumentException) {
+                sender.sendMessage(Component.text(error.message ?: "Invalid parameters", NamedTextColor.RED))
+                sender.sendMessage(Component.text(MUTATION_USAGE, NamedTextColor.GRAY))
+                return
+            }
+        val query = lookup.query
+        query.actions.firstOrNull { it !in ROLLBACK_ACTIONS }?.let {
+            sender.sendMessage(Component.text("[Logger] '$it' cannot be rolled back", NamedTextColor.RED))
+            return
+        }
+        val targetTs = query.since
+        if (targetTs == null) {
+            sender.sendMessage(Component.text("t:<duration> is required", NamedTextColor.RED))
+            return
+        }
+        if (query.area == null && query.users.isEmpty()) {
+            sender.sendMessage(Component.text("[Logger] global operations require u:<user>", NamedTextColor.RED))
+            return
+        }
+        sender.sendMessage(Component.text("[Logger] searching history...", NamedTextColor.GRAY))
+        Logger.rollbackService
+            .computePlanAsync(
+                kind,
+                query.copy(actions = query.actions.ifEmpty { DEFAULT_ACTIONS }),
+                lookup.summary,
+                targetTs,
+                instance.uuid,
+                safeMode = "#force" !in flags,
+                maxPositions = if ("#force" in flags) null else Logger.config.rollbackMaxPositions,
+            ).whenComplete { plan, failure ->
+                when {
+                    failure != null -> RollbackExecution.reportFailure(sender, "preview failed", failure)
+                    plan.totalChangeCount == 0 -> sender.sendMessage(Component.text("[Logger] no matching changes", NamedTextColor.GRAY))
+                    "#preview" in flags -> showRollbackPreview(sender, plan, null)
+                    RollbackSafety.enabled(
+                        sender.uuid,
+                    ) -> showRollbackPreview(sender, plan, PendingRollbackRegistry.register(sender.uuid, plan))
+                    else -> RollbackExecution.execute(sender, plan)
+                }
+            }
     }
 
     private fun confirm(

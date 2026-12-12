@@ -1,6 +1,8 @@
 package net.aechronis.vanilla.managers
 
 import net.aechronis.server.modules.ModuleBlocks
+import net.aechronis.utils.events.BlockLogAction
+import net.aechronis.utils.events.logPlayerBlockChange
 import net.aechronis.vanilla.Vanilla
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.nbt.BinaryTagTypes
@@ -103,7 +105,9 @@ object Signs {
                 .nbtOrEmpty()
                 .put(if (event.isFrontText) FRONT_TEXT else BACK_TEXT, text(event.lines))
                 .putBoolean(WAXED, false)
-        event.instance.setBlock(event.blockPosition, current.withNbt(nbt).withHandler(handlerFor(current)))
+        val edited = current.withNbt(nbt).withHandler(handlerFor(current))
+        event.instance.setBlock(event.blockPosition, edited)
+        logPlayerBlockChange(event.player, BlockLogAction.PLACE, event.instance, event.blockPosition, current, edited)
     }
 
     private fun openEditor(
@@ -221,10 +225,15 @@ object Signs {
                     else -> null
                 }
             if (changed != null) {
-                interaction.instance.setBlock(
+                val edited = interaction.block.withNbt(changed).withHandler(handlerFor(interaction.block))
+                interaction.instance.setBlock(interaction.blockPosition, edited, false)
+                logPlayerBlockChange(
+                    interaction.player,
+                    BlockLogAction.PLACE,
+                    interaction.instance,
                     interaction.blockPosition,
-                    interaction.block.withNbt(changed).withHandler(handlerFor(interaction.block)),
-                    false,
+                    interaction.block,
+                    edited,
                 )
                 if (material != "minecraft:air" && !material.endsWith("_axe") && interaction.player.gameMode != GameMode.CREATIVE) {
                     interaction.player.setItemInHand(interaction.hand, held.withAmount(held.amount() - 1))

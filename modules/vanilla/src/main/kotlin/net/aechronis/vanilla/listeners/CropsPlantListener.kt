@@ -1,5 +1,7 @@
 package net.aechronis.vanilla.listeners
 
+import net.aechronis.utils.events.BlockLogAction
+import net.aechronis.utils.events.logPlayerBlockChange
 import net.aechronis.vanilla.Vanilla
 import net.aechronis.vanilla.managers.Crops
 import net.aechronis.vanilla.managers.Items
@@ -42,7 +44,9 @@ object CropsPlantListener {
         if (!instance.getBlock(cropPos).air()) return
         event.isCancelled = true
 
-        instance.setBlock(cropPos, cropType.cropBlock.withProperty("age", "0"))
+        val crop = cropType.cropBlock.withProperty("age", "0")
+        instance.setBlock(cropPos, crop)
+        logPlayerBlockChange(player, BlockLogAction.PLACE, instance, cropPos, Block.AIR, crop)
         Crops.crops[BlockKey(instance, cropPos.asVec())] = CropsPlantedCrop(cropType, System.currentTimeMillis(), 0)
 
         if (player.gameMode == GameMode.CREATIVE) return
@@ -63,6 +67,7 @@ object CropsPlantListener {
         event.isCancelled = true
         event.isBlockingItemUse = true
         event.instance.setBlock(event.blockPosition, result)
+        logPlayerBlockChange(player, BlockLogAction.PLACE, event.instance, event.blockPosition, event.block, result)
 
         if (event.block.compare(Block.ROOTED_DIRT)) {
             Items.spawn(

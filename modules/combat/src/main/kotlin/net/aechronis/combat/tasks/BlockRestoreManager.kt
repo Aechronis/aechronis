@@ -2,6 +2,11 @@ package net.aechronis.combat.tasks
 
 import net.aechronis.combat.Combat
 import net.aechronis.server.modules.ModuleScheduler
+import net.aechronis.utils.events.BlockChangeLogEvent
+import net.aechronis.utils.events.BlockLogAction
+import net.aechronis.utils.events.LoggedBlockChange
+import net.aechronis.utils.events.TemporaryBlockRewriteEvent
+import net.aechronis.utils.events.callLogEvent
 import net.minestom.server.MinecraftServer
 import net.minestom.server.coordinate.BlockVec
 import net.minestom.server.coordinate.Vec
@@ -26,12 +31,15 @@ private data class BlockPosition(
 
 private data class PendingBlockRestore(
     val position: BlockPosition,
-    val originalBlock: Block,
+    // A logger rollback can retarget what the crater refills to.
+    var originalBlock: Block,
     val temporaryBlock: Block,
 )
 
 object BlockRestoreManager {
-    internal var restoreDelayMillis = BLOCK_RESTORE_DELAY_MILLIS
+    // Dev tests shorten the delay with -Daechronis.combat.blockRestoreSeconds=<seconds>.
+    internal var restoreDelayMillis =
+        System.getProperty("aechronis.combat.blockRestoreSeconds")?.toLongOrNull()?.times(1_000L) ?: BLOCK_RESTORE_DELAY_MILLIS
 
     private val pending = ConcurrentHashMap<BlockPosition, PendingBlockRestore>()
     private val scheduled = ConcurrentHashMap<BlockPosition, Task>()
@@ -42,6 +50,7 @@ object BlockRestoreManager {
         if (initialized) return
         initialized = true
         Combat.lowPriorityEventNode.addListener(PlayerBlockPlaceEvent::class.java, ::onPlace)
+        Combat.lowPriorityEventNode.addListener(TemporaryBlockRewriteEvent::class.java, ::onRewrite)
     }
 
     @Synchronized
@@ -115,6 +124,21 @@ object BlockRestoreManager {
         restore(instance, pendingRestore)
     }
 
+    /** A rollback over a pending crater changes what it refills to instead of filling it early. */
+    @Synchronized
+    private fun onRewrite(event: TemporaryBlockRewriteEvent) {
+        if (!initialized || event.redirected) return
+        val position = event.pos
+        val key = BlockPosition(event.instance.uuid, position.blockX(), position.blockY(), position.blockZ())
+        val pendingRestore = pending[key] ?: return
+        if (!sameBlock(pendingRestore.originalBlock, event.expected)) return
+        // Someone already replaced the temporary block, so the restore would never write.
+        val current = runCatching { event.instance.getBlock(position) }.getOrNull()
+        if (current != null && !sameBlock(current, pendingRestore.temporaryBlock)) return
+        pendingRestore.originalBlock = event.target
+        event.redirected = true
+    }
+
     private fun schedule(
         instance: Instance,
         restore: PendingBlockRestore,
@@ -161,6 +185,10 @@ object BlockRestoreManager {
             }
             val packet = BlockChangePacket(Vec(position.x.toDouble(), position.y.toDouble(), position.z.toDouble()), now)
             instance.getChunkAt(position.x.toDouble(), position.z.toDouble())?.viewers?.forEach { it.sendPacket(packet) }
+            if (!sameBlock(current, now)) {
+                val change = LoggedBlockChange(BlockVec(position.x, position.y, position.z), current, now)
+                callLogEvent(BlockChangeLogEvent(instance, null, "#regen", BlockLogAction.REGEN, null, listOf(change)))
+            }
         }
         finish(position)
     }

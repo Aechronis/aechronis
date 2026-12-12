@@ -1,6 +1,7 @@
 package net.aechronis.vanilla.commands
 
 import net.aechronis.utils.Command
+import net.aechronis.utils.ItemOrigin
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.minestom.server.MinecraftServer
@@ -37,7 +38,11 @@ class Give : Command("give", "vanilla.give") {
                     sender.sendMessage(Component.text("Player not found: ${context[playerArg]}", NamedTextColor.RED))
                     return
                 }
-        val item = context[itemArg].let { stack -> if (context.has(amountArg)) stack.withAmount(context[amountArg]) else stack }
+        // Marked as staff-made, so the logger flags wherever these items go next.
+        val item =
+            context[itemArg]
+                .let { stack -> if (context.has(amountArg)) stack.withAmount(context[amountArg]) else stack }
+                .let { ItemOrigin.tag(it, ItemOrigin.GIVE, sender) }
 
         targets.forEach { target ->
             if (!target.inventory.addItemStack(item)) target.dropItem(item)

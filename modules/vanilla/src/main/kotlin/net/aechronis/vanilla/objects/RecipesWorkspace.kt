@@ -1,5 +1,6 @@
 package net.aechronis.vanilla.objects
 
+import net.aechronis.utils.ItemOrigin
 import net.minestom.server.entity.Player
 import net.minestom.server.inventory.AbstractInventory
 import net.minestom.server.item.ItemStack
@@ -28,7 +29,10 @@ class RecipesWorkspace(
         val grid = createGrid()
 
         for (recipe in recipes) {
-            val match = recipe.match(grid) ?: continue
+            val found = recipe.match(grid) ?: continue
+            // A result crafted from a staff-made input is staff-made too, so the mark survives crafting.
+            val origin = grid.slots.firstNotNullOfOrNull { ItemOrigin.origin(it.item) }
+            val match = origin?.let { found.copy(result = ItemOrigin.withOrigin(found.result, it)) } ?: found
             recipesResult = match
             updateResult(match.result)
             return

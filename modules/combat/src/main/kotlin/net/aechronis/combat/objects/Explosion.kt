@@ -8,7 +8,13 @@ import net.aechronis.combat.tasks.BlockRestoreManager
 import net.aechronis.combat.utils.CombatDamageKind
 import net.aechronis.combat.utils.withCombatAttribution
 import net.aechronis.combat.utils.withCombatDamageImmunityBypass
+import net.aechronis.utils.events.ActivityLogEvent
+import net.aechronis.utils.events.BlockChangeLogEvent
+import net.aechronis.utils.events.BlockLogAction
+import net.aechronis.utils.events.LoggedBlockChange
+import net.aechronis.utils.events.callLogEvent
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.minestom.server.MinecraftServer
 import net.minestom.server.coordinate.BlockVec
 import net.minestom.server.coordinate.Point
@@ -104,29 +110,40 @@ class Explosion private constructor(
 
             if (validTargets != null) return@explosion
 
-            // First pass: destroy the blocks affected by the explosion. Protected
-            // blocks are excluded from this snapshot and therefore remain intact.
-            blast.affectedBlocks.forEach { block ->
-                if (block in event.protectedBlocks) return@forEach
-                BlockRestoreManager.temporarilyReplace(
-                    instance,
-                    block,
-                    requireNotNull(blast.originalBlocks[block]),
-                    Block.AIR,
-                )
-            }
+            // Final state per position for the logger; a destroyed block can also catch fire.
+            val replaced = LinkedHashMap<BlockVec, LoggedBlockChange>()
+            try {
+                // First pass: destroy the blocks affected by the explosion. Protected
+                // blocks are excluded from this snapshot and therefore remain intact.
+                blast.affectedBlocks.forEach { block ->
+                    if (block in event.protectedBlocks) return@forEach
+                    val original = requireNotNull(blast.originalBlocks[block])
+                    BlockRestoreManager.temporarilyReplace(instance, block, original, Block.AIR)
+                    replaced[block] = LoggedBlockChange(block, original, Block.AIR)
+                }
 
-            // Second pass: place the fire positions selected during the snapshot pass.
-            blast.firePositions.forEach { block ->
-                if (block in event.protectedBlocks) return@forEach
-                BlockRestoreManager.temporarilyReplace(
-                    instance,
-                    block,
-                    requireNotNull(blast.originalBlocks[block]),
-                    Block.FIRE,
-                )
+                // Second pass: place the fire positions selected during the snapshot pass.
+                blast.firePositions.forEach { block ->
+                    if (block in event.protectedBlocks) return@forEach
+                    val original = requireNotNull(blast.originalBlocks[block])
+                    BlockRestoreManager.temporarilyReplace(instance, block, original, Block.FIRE)
+                    replaced[block] = LoggedBlockChange(block, original, Block.FIRE)
+                }
+            } finally {
+                logBlast(replaced.values.filter { it.oldBlock != it.newBlock })
             }
         }
+    }
+
+    private fun logBlast(changes: List<LoggedBlockChange>) {
+        val actor = source?.username ?: "#explosion"
+        val cause = weapon?.let { PlainTextComponentSerializer.plainText().serialize(it) } ?: ammoType?.name?.lowercase() ?: "explosion"
+        if (changes.isNotEmpty()) {
+            callLogEvent(BlockChangeLogEvent(instance, source?.uuid, actor, BlockLogAction.EXPLODE, cause, changes))
+        }
+        callLogEvent(
+            ActivityLogEvent(source?.uuid, actor, null, "explosion", cause, "radius=$radius blocks=${changes.size}", instance, pos),
+        )
     }
 
     private fun collectBlastBlocks(): BlastBlocks {

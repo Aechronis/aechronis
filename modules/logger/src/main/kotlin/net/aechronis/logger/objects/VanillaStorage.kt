@@ -1,6 +1,7 @@
 package net.aechronis.logger.objects
 
-import net.aechronis.logger.Logger
+import net.aechronis.logger.rollback.RollbackMutationGuard
+import net.aechronis.logger.rollback.StorageRollbackAdapters
 import net.aechronis.logger.utils.LogMetadata
 import net.aechronis.server.modules.ModuleScheduler
 import net.aechronis.vanilla.managers.Storage
@@ -9,51 +10,23 @@ import net.aechronis.vanilla.serdes.StorageDeserializer
 import net.minestom.server.MinecraftServer
 import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.Player
-import net.minestom.server.event.inventory.InventoryItemChangeEvent
-import net.minestom.server.event.inventory.InventoryPreClickEvent
 import net.minestom.server.instance.Instance
 import net.minestom.server.instance.block.Block
 import net.minestom.server.inventory.Inventory
 import net.minestom.server.item.ItemStack
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.absoluteValue
+import kotlin.math.sign
 
+/** The vanilla barrel side of rollback: block transitions that keep `Storage` in step, and net item deltas. */
 object VanillaStorage {
-    private val actors = ConcurrentHashMap<Inventory, StorageActor>()
-    private val generation = AtomicLong()
-
     fun init() {
-        Logger.eventNode.addListener(InventoryPreClickEvent::class.java) { event ->
-            val inventory =
-                listOfNotNull(event.player.openInventory as? Inventory, event.inventory as? Inventory)
-                    .firstOrNull(Storage.inventoryToKey::containsKey)
-                    ?: return@addListener
-            val context = StorageActor(event.player, generation.incrementAndGet())
-            actors[inventory] = context
-            ModuleScheduler.scheduleNextTick { actors.remove(inventory, context) }
-        }
-        Logger.eventNode.addListener(InventoryItemChangeEvent::class.java) { event ->
-            val inventory = event.inventory as? Inventory ?: return@addListener
-            val key = Storage.inventoryToKey[inventory] ?: return@addListener
-            val storageId = storageId(key)
-            if (RollbackMutationGuard.storageSuppressed(storageId)) return@addListener
-            val actor = actors[inventory]?.player
-            val changes = changes(event.previousItem, event.newItem, event.slot, storageId, actor)
-            Logger.storageChange.insertAllAsync(changes).exceptionally { failure ->
-                println("[Logger] failed to record Vanilla barrel change: $failure")
-                null
-            }
-        }
-        StorageRollbackAdapters.register(LogMetadata.VANILLA) { storageId, slot, item, amount, action ->
-            apply(storageId, slot, item, amount, action)
-        }
+        StorageRollbackAdapters.register(LogMetadata.VANILLA, ::apply)
     }
 
     fun close() {
         StorageRollbackAdapters.unregister(LogMetadata.VANILLA)
-        actors.clear()
     }
 
     fun applyBlockTransition(
@@ -97,6 +70,7 @@ object VanillaStorage {
         z: Int,
     ): String = "$instanceUuid:$x:$y:$z"
 
+    /** The block with a barrel's live contents written into its NBT, so an undo puts them back. */
     internal fun snapshotBlock(
         instance: Instance,
         x: Int,
@@ -110,122 +84,31 @@ object VanillaStorage {
         return Storage.withContents(block, contents)
     }
 
-    internal fun projectBlock(
-        block: Block,
-        slot: Int?,
-        item: ItemStack,
-        amount: Int,
-        action: StorageChangeAction,
-    ): Block? {
-        if (!block.compare(Block.BARREL) || slot == null || amount <= 0) return null
-        return runCatching {
-            val contents = StorageDeserializer.deserialize(block.nbtOrEmpty())
-            if (slot !in 0 until contents.inventory.size) return@runCatching null
-            val current = contents.inventory.getItemStack(slot)
-            val target = changedItem(current, item, amount, action) ?: return@runCatching null
-            contents.inventory.setItemStack(slot, target)
-            Storage.withContents(block, contents)
-        }.getOrNull()
-    }
-
-    private fun changes(
-        oldItem: ItemStack,
-        newItem: ItemStack,
-        slot: Int,
-        storageId: String,
-        actor: Player?,
-    ): List<StorageChange> {
-        val timestamp = System.currentTimeMillis()
-
-        fun change(
-            action: StorageChangeAction,
-            item: ItemStack,
-            amount: Int,
-        ) = StorageChange(
-            timestamp = timestamp,
-            storageId = storageId,
-            action = action,
-            item = item.withAmount(1),
-            amount = amount,
-            slot = slot,
-            playerUuid = actor?.uuid,
-            playerName = actor?.username,
-            source = LogMetadata.VANILLA,
-            origin = LogMetadata.VANILLA,
-        )
-
-        return when {
-            oldItem.isAir && !newItem.isAir -> {
-                listOf(change(StorageChangeAction.DEPOSIT, newItem, newItem.amount()))
-            }
-
-            !oldItem.isAir && newItem.isAir -> {
-                listOf(change(StorageChangeAction.WITHDRAW, oldItem, oldItem.amount()))
-            }
-
-            oldItem.isSimilar(newItem) && newItem.amount() > oldItem.amount() -> {
-                listOf(change(StorageChangeAction.DEPOSIT, newItem, newItem.amount() - oldItem.amount()))
-            }
-
-            oldItem.isSimilar(newItem) && newItem.amount() < oldItem.amount() -> {
-                listOf(change(StorageChangeAction.WITHDRAW, oldItem, oldItem.amount() - newItem.amount()))
-            }
-
-            oldItem == newItem -> {
-                emptyList()
-            }
-
-            else -> {
-                listOf(
-                    change(StorageChangeAction.WITHDRAW, oldItem, oldItem.amount()),
-                    change(StorageChangeAction.DEPOSIT, newItem, newItem.amount()),
-                )
-            }
-        }
-    }
-
     private fun apply(
         storageId: String,
-        slot: Int?,
         item: ItemStack,
         amount: Int,
-        action: StorageChangeAction,
-    ): CompletableFuture<Boolean> {
-        val location = parseStorageId(storageId) ?: return CompletableFuture.completedFuture(false)
-        val exactSlot = slot ?: return CompletableFuture.completedFuture(false)
+    ): CompletableFuture<Int?> {
+        val location = parseStorageId(storageId) ?: return CompletableFuture.completedFuture(null)
         val instance =
-            MinecraftServer.getInstanceManager().getInstance(location.first)
-                ?: return CompletableFuture.completedFuture(false)
-        val result = CompletableFuture<Boolean>()
+            MinecraftServer.getInstanceManager().getInstance(location.instance)
+                ?: return CompletableFuture.completedFuture(null)
+        val result = CompletableFuture<Int?>()
         ModuleScheduler.scheduleNextTick {
             try {
-                val position =
-                    Vec(
-                        location.second.toDouble(),
-                        location.third.toDouble(),
-                        location.fourth.toDouble(),
-                    )
+                val position = Vec(location.x.toDouble(), location.y.toDouble(), location.z.toDouble())
                 if (!instance.getBlock(position).compare(Block.BARREL)) {
-                    result.complete(false)
+                    result.complete(null)
                     return@scheduleNextTick
                 }
                 val key = Storage.keyFor(instance, position)
                 val inventory = Storage.loadOrCreate(key).inventory
-                if (exactSlot !in 0 until inventory.size || amount <= 0) {
-                    result.complete(false)
-                    return@scheduleNextTick
-                }
-                val current = inventory.getItemStack(exactSlot)
-                val target = changedItem(current, item, amount, action)
-                if (target == null) {
-                    result.complete(false)
-                    return@scheduleNextTick
-                }
-                RollbackMutationGuard.suppressStorage(storageId) {
-                    inventory.setItemStack(exactSlot, target)
-                    Storage.save(key)
-                }
-                result.complete(true)
+                val left =
+                    RollbackMutationGuard.suppressStorage(storageId) {
+                        if (amount < 0) remove(inventory, item, -amount) else add(inventory, item, amount)
+                    }
+                Storage.save(key)
+                result.complete(amount.sign * (amount.absoluteValue - left))
             } catch (failure: Throwable) {
                 result.completeExceptionally(failure)
             }
@@ -233,38 +116,60 @@ object VanillaStorage {
         return result
     }
 
-    private fun changedItem(
-        current: ItemStack,
+    /** Takes up to [amount] similar items from any slot. Returns how many were missing. */
+    private fun remove(
+        inventory: Inventory,
         item: ItemStack,
         amount: Int,
-        action: StorageChangeAction,
-    ): ItemStack? =
-        when (action) {
-            StorageChangeAction.DEPOSIT -> {
-                if (!current.isAir && !current.isSimilar(item)) {
-                    null
-                } else {
-                    val newAmount = (if (current.isAir) 0 else current.amount()) + amount
-                    if (newAmount > item.maxStackSize()) null else item.withAmount(newAmount)
-                }
-            }
-
-            StorageChangeAction.WITHDRAW -> {
-                if (current.isAir || !current.isSimilar(item) || current.amount() < amount) {
-                    null
-                } else if (current.amount() == amount) {
-                    ItemStack.AIR
-                } else {
-                    current.withAmount(current.amount() - amount)
-                }
-            }
+    ): Int {
+        var left = amount
+        for (slot in 0 until inventory.size) {
+            if (left == 0) break
+            val current = inventory.getItemStack(slot)
+            if (current.isAir || !current.isSimilar(item)) continue
+            val taken = minOf(current.amount(), left)
+            inventory.setItemStack(slot, if (taken == current.amount()) ItemStack.AIR else current.withAmount(current.amount() - taken))
+            left -= taken
         }
+        return left
+    }
 
-    internal fun parseStorageId(storageId: String): StorageLocation? {
+    /** Tops up similar stacks first, then fills empty slots. Returns how many did not fit. */
+    private fun add(
+        inventory: Inventory,
+        item: ItemStack,
+        amount: Int,
+    ): Int {
+        var left = amount
+        val max = item.maxStackSize()
+        for (slot in 0 until inventory.size) {
+            if (left == 0) break
+            val current = inventory.getItemStack(slot)
+            if (current.isAir || !current.isSimilar(item) || current.amount() >= max) continue
+            val added = minOf(max - current.amount(), left)
+            inventory.setItemStack(slot, current.withAmount(current.amount() + added))
+            left -= added
+        }
+        for (slot in 0 until inventory.size) {
+            if (left == 0) break
+            if (!inventory.getItemStack(slot).isAir) continue
+            val added = minOf(max, left)
+            inventory.setItemStack(slot, item.withAmount(added))
+            left -= added
+        }
+        return left
+    }
+
+    internal data class Location(
+        val instance: UUID,
+        val x: Int,
+        val y: Int,
+        val z: Int,
+    )
+
+    internal fun parseStorageId(storageId: String): Location? {
         val parts = storageId.split(':')
         if (parts.size != 4) return null
-        return runCatching {
-            StorageLocation(UUID.fromString(parts[0]), parts[1].toInt(), parts[2].toInt(), parts[3].toInt())
-        }.getOrNull()
+        return runCatching { Location(UUID.fromString(parts[0]), parts[1].toInt(), parts[2].toInt(), parts[3].toInt()) }.getOrNull()
     }
 }

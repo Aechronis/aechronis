@@ -71,7 +71,7 @@ object ActionBarManager {
     // ponytail: entries of players who quit while staff mode was on stay until reload, a UUID each.
     private val staffModeKnown: MutableSet<UUID> = ConcurrentHashMap.newKeySet()
 
-    private fun staffModeOn(player: Player): Boolean =
+    internal fun staffModeOn(player: Player): Boolean =
         runCatching {
             LuckPermsProvider
                 .get()

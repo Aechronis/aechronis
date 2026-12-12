@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""Run one staff audit: collect the evidence, have Claude read it, post the report to Discord.
+
+    run-audit hourly     audit from the end of the last run up to the top of the current hour
+    run-audit manual     audit up to now; takes --since/--until ("2026-11-29 18:00" UTC or epoch seconds)
+    run-audit check      test journal, databases, Claude and the webhook (posts a test message)
+
+Nothing is posted for a period in which nothing was found. --no-post prints the report instead
+of posting it and leaves the saved state alone.
+Secrets come from the environment (see /etc/aechronis-audit/env); the model never sees the webhook.
+"""
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timezone
+from pathlib import Path
+
+APP = Path(__file__).resolve().parent.parent
+ETC = Path(os.environ.get("AUDIT_ETC", "/etc/aechronis-audit"))
+STATE = Path(os.environ.get("AUDIT_STATE", "/var/lib/aechronis-audit"))
+JOURNALCTL = os.environ.get("AUDIT_JOURNALCTL", "journalctl")
+UNIT = os.environ.get("AUDIT_UNIT", "minecraft-main")
+WEBHOOK = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+MODEL = os.environ.get("AUDIT_MODEL", "opus").strip()
+MAX_USD = os.environ.get("AUDIT_MAX_USD", "3").strip()
+CLAUDE_KEYS = ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY")
+
+MAX_WINDOW = 8 * 86400
+KEEP_RUNS = 45 * 86400
+
+
+def iso(t):
+    return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d %H:%M")
+
+
+def parse_time(s):
+    if re.fullmatch(r"\d+(\.\d+)?", s):
+        return float(s)
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(s, fmt).replace(tzinfo=timezone.utc).timestamp()
+        except ValueError:
+            pass
+    raise argparse.ArgumentTypeError(f"not a time: {s}")
+
+
+def claude_binary():
+    for candidate in (os.environ.get("AUDIT_CLAUDE"), shutil.which("claude"), str(Path.home() / ".local/bin/claude")):
+        if candidate and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def claude_env():
+    """The environment Claude runs in: its own credential, lq on the PATH, and nothing else of ours."""
+    env = {
+        "HOME": str(Path.home()),
+        "PATH": f"{APP / 'bin'}:/usr/local/bin:/usr/bin:/bin",
+        "LANG": "C.UTF-8",
+        "DISABLE_AUTOUPDATER": "1",
+        "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    }
+    for key in CLAUDE_KEYS + ("AUDIT_SERVER_DIR",):
+        if os.environ.get(key, "").strip():
+            env[key] = os.environ[key].strip()
+    return env
+
+
+def discord(content):
+    body = json.dumps({
+        "content": content, "username": "Staff audit", "allowed_mentions": {"parse": []}, "flags": 4,
+    }).encode()
+    for _ in range(5):
+        request = urllib.request.Request(
+            WEBHOOK + ("&" if "?" in WEBHOOK else "?") + "wait=true", data=body,
+            headers={"Content-Type": "application/json", "User-Agent": "aechronis-audit (https://aechronis.net, 1)"})
+        try:
+            with urllib.request.urlopen(request, timeout=30):
+                return
+        except urllib.error.HTTPError as e:
+            if e.code != 429:
+                raise RuntimeError(f"Discord answered {e.code}: {e.read()[:200].decode('utf-8', 'replace')}")
+            try:
+                wait = float(json.load(e).get("retry_after", 2))
+            except ValueError:
+                wait = 2
+            time.sleep(min(wait, 30) + 0.5)
+    raise RuntimeError("Discord kept rate-limiting the webhook")
+
+
+def chunks(text, limit=1900):
+    """Split on line breaks so that every piece fits one Discord message."""
+    piece = ""
+    for line in text.split("\n"):
+        while len(line) > limit:
+            if piece.strip():
+                yield piece
+            piece = ""
+            yield line[:limit]
+            line = line[limit:]
+        if len(piece) + len(line) + 1 > limit:
+            if piece.strip():  # Discord rejects an empty message
+                yield piece
+            piece = line
+        else:
+            piece = f"{piece}\n{line}" if piece else line
+    if piece.strip():
+        yield piece
+
+
+def collect(run_dir, since, until):
+    cmd = [str(APP / "bin/collect"), "--since", str(since), "--until", str(until), "--out", str(run_dir),
+           "--policy", str(ETC / "policy.md"), "--prev-balances", str(STATE / "balances.json")]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=10 * 60)
+    if p.returncode != 0:
+        raise RuntimeError((p.stderr.strip() or p.stdout.strip() or "collector failed")[-600:])
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def ask_claude(run_dir):
+    claude = claude_binary()
+    if not claude:
+        raise RuntimeError("the claude binary was not found; set AUDIT_CLAUDE")
+    cmd = [
+        claude, "-p", "--restricted",
+        "--tools", "Read,Grep,Glob,Write,Bash",
+        "--allowedTools", "Read", "Grep", "Glob", "Write", "Bash(lq *)",
+        "--permission-mode", "dontAsk", "--permission-prompts", "none",
+        "--strict-mcp-config", "--disable-slash-commands",
+        "--model", MODEL, "--max-budget-usd", MAX_USD, "--output-format", "json",
+    ]
+    prompt = (APP / "prompt.md").read_text()
+    # The logger v2 notes (tables, evidence files) ride along until prompt.md itself is rewritten for them.
+    if (APP / "prompt-logger.md").exists():
+        prompt += "\n\n" + (APP / "prompt-logger.md").read_text()
+    p = subprocess.run(cmd, input=prompt, cwd=run_dir, env=claude_env(), capture_output=True, text=True, timeout=40 * 60)
+    (run_dir / "claude.json").write_text(p.stdout)
+    try:
+        result = json.loads(p.stdout)
+        if isinstance(result, list):  # some versions print every message; the result is the last
+            result = result[-1]
+    except ValueError:
+        raise RuntimeError(f"Claude gave no result (exit {p.returncode}): {(p.stderr or p.stdout).strip()[-400:]}")
+    report = (result.get("result") or "").strip()
+    if result.get("is_error") or result.get("subtype") != "success" or not report:
+        raise RuntimeError(f"Claude stopped with {result.get('subtype')}: {report[:300] or p.stderr.strip()[-300:]}")
+    return report, result.get("total_cost_usd")
+
+
+def check():
+    ok = True
+
+    def line(good, text):
+        nonlocal ok
+        ok = ok and good
+        print(("ok    " if good else "FAIL  ") + text)
+
+    p = subprocess.run(shlex.split(JOURNALCTL) + ["-u", UNIT, "--since", "-2h", "-o", "cat", "--no-pager"],
+                       capture_output=True, text=True, errors="replace")
+    n = len(p.stdout.splitlines())
+    line(n > 0, f"journal: {n} lines from {UNIT} in the last two hours")
+    (STATE / "runs").mkdir(parents=True, exist_ok=True)
+    probe = STATE / "runs" / "check.sql"
+    for db, sql in (("logger", "SELECT COUNT(*) FROM block WHERE ts > {2020-01-01 00:00} AND uuid = 'x'"),
+                    ("luckperms", "SELECT COUNT(*) FROM luckperms_players"), ("gems", "SELECT COUNT(*) FROM gems"),
+                    ("coins", "SELECT COUNT(*) FROM coins")):
+        probe.write_text(sql)
+        p = subprocess.run([str(APP / "bin/lq"), db, str(probe)], capture_output=True, text=True)
+        good = p.returncode == 0 and "!!" not in p.stdout and "-- 1 rows" in p.stdout
+        line(good, f"lq {db}" + ("" if good else f": {(p.stdout + p.stderr).strip()[-300:]}"))
+    probe.unlink(missing_ok=True)
+    line((ETC / "policy.md").exists(), f"policy: {ETC / 'policy.md'}")
+    claude = claude_binary()
+    line(bool(claude), f"claude binary: {claude or 'not found'}")
+    have_key = [k for k in CLAUDE_KEYS if os.environ.get(k, "").strip()]
+    line(bool(have_key), "Claude credential: " + (have_key[0] if have_key else "set CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY"))
+    if claude and have_key:
+        p = subprocess.run([claude, "-p", "--restricted", "--tools", "", "--model", MODEL, "--output-format", "json"],
+                           input="Reply with the single word: ready", cwd=STATE, env=claude_env(),
+                           capture_output=True, text=True, timeout=180)
+        good = p.returncode == 0 and '"is_error":false' in p.stdout.replace(" ", "")
+        line(good, f"Claude answers on model '{MODEL}'" + ("" if good else f": {(p.stdout + p.stderr).strip()[-300:]}"))
+    line(bool(WEBHOOK), "Discord webhook: " + ("set" if WEBHOOK else "set DISCORD_WEBHOOK_URL"))
+    if WEBHOOK:
+        try:
+            discord("Staff audit: test message. The audit can post here.")
+            line(True, "posted a test message")
+        except Exception as e:
+            line(False, f"posting failed: {e}")
+    return 0 if ok else 1
+
+
+def period(since, until):
+    a, b = iso(since), iso(until)
+    return f"{a} → {b[11:] if a[:10] == b[:10] else b} UTC"
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("mode", choices=["hourly", "manual", "check"])
+    ap.add_argument("--since", type=parse_time)
+    ap.add_argument("--until", type=parse_time)
+    ap.add_argument("--no-post", action="store_true")
+    args = ap.parse_args()
+
+    if args.mode == "check":
+        return check()
+    if not any(os.environ.get(k, "").strip() for k in CLAUDE_KEYS) or not (WEBHOOK or args.no_post):
+        print(f"not configured: put DISCORD_WEBHOOK_URL and a Claude credential in {ETC / 'env'}")
+        return 0
+
+    STATE.mkdir(parents=True, exist_ok=True)
+    lock = open(STATE / "lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("another audit is running")
+        return 0
+    state_file = STATE / "state.json"
+    state = json.loads(state_file.read_text()) if state_file.exists() else {}
+    now = time.time()
+
+    # An hourly run stops at the top of the hour, so each one covers a whole clock hour. It starts
+    # where the last successful run stopped, which is an hour earlier unless a run was missed.
+    until = args.until or (now - now % 3600 if args.mode == "hourly" else now - 60)
+    since = args.since or max(state.get("until", until - 3600), now - MAX_WINDOW)
+    if until - since < 60:
+        print("nothing new to audit")
+        return 0
+    run_dir = STATE / "runs" / datetime.fromtimestamp(now, timezone.utc).strftime("%Y%m%d-%H%M%S")
+    (run_dir / "queries").mkdir(parents=True)
+    (run_dir / "previous").mkdir()
+
+    stage = "collecting evidence"
+    reviewed = False
+    try:
+        stats = collect(run_dir, since, until)
+        report = ""
+        if stats["staff_admin_lines"] or stats["creative_windows"] or stats["lp_actions"] or stats.get("logger_flags"):
+            reviewed = True
+            # the last few reports that listed something, so nothing is listed twice
+            kept = 0
+            for d in sorted((STATE / "runs").iterdir(), reverse=True):
+                if kept < 5 and d != run_dir and (d / "report.md").exists() and "**" in (d / "report.md").read_text():
+                    shutil.copy(d / "report.md", run_dir / "previous" / f"{d.name}.md")
+                    kept += 1
+            shutil.copy(ETC / "policy.md", run_dir / "policy.md")
+            stage = "the Claude run"
+            report, cost = ask_claude(run_dir)
+            # Later runs skip whatever report.md already lists, so it only gets that name once posted.
+            (run_dir / "report-not-posted.md").write_text(report + "\n")
+            print(f"audited {period(since, until)}: {json.dumps(stats)}, cost ${cost}, files in {run_dir}")
+        else:
+            # No staff command, creative mode, permission change or logged staff action: nothing for the model to read.
+            shutil.rmtree(run_dir, ignore_errors=True)
+            print(f"{period(since, until)}: no staff activity, nothing to review")
+        found = "**" in report or "nothing to report" not in report.lower()
+        if len(report) > 12000:
+            report = report[:12000] + f"\n…cut here; the full report is in {run_dir} on the server."
+        header = f"**Staff audit** · {period(since, until)}"
+        if args.no_post:
+            print(header + "\n\n" + report if report else "nothing to report")
+            return 0
+        if report and found:  # a period with nothing to list posts nothing
+            stage = "posting to Discord"
+            discord(header)
+            for piece in chunks(report):
+                discord(piece)
+        if reviewed:
+            (run_dir / "report-not-posted.md").rename(run_dir / "report.md")
+    except Exception as e:
+        print(f"audit failed while {stage}: {e}", file=sys.stderr)
+        if WEBHOOK and not args.no_post and not state.get("failing"):
+            # said once; the hours that follow stay quiet until a run succeeds again
+            try:
+                discord(f"**Staff audit failed** while {stage}: {str(e)[:1200]}\n"
+                        f"It will retry every hour from {iso(since)} UTC and will not post about this again until it works.")
+                state["failing"] = True
+                state_file.write_text(json.dumps(state))
+            except Exception as e2:
+                print(f"could not report the failure to Discord: {e2}", file=sys.stderr)
+        return 1
+
+    state["until"] = until
+    state["last_run"] = now
+    state.pop("failing", None)
+    if reviewed:
+        shutil.copy(run_dir / "balances.json", STATE / "balances.json")
+    state_file.write_text(json.dumps(state))
+    for d in (STATE / "runs").iterdir():
+        if d.is_dir() and d.stat().st_mtime < now - KEEP_RUNS:
+            shutil.rmtree(d, ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

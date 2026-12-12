@@ -1,193 +1,88 @@
 package net.aechronis.logger.params
 
-import net.aechronis.logger.objects.BlockAction
-import net.aechronis.logger.objects.StorageChangeAction
-
-sealed interface ParseResult {
-    data class Ok(
-        val query: LookupQuery,
-    ) : ParseResult
-
-    data class Err(
-        val message: String,
-    ) : ParseResult
-}
+/** Every `key:value` token as typed, before a lookup or a rollback decides what the values mean. */
+data class ParamValues(
+    val users: List<String> = emptyList(),
+    val since: Long? = null,
+    val until: Long? = null,
+    val radius: Int? = null,
+    val global: Boolean = false,
+    val chunkRadius: Int? = null,
+    val actions: List<String> = emptyList(),
+    val include: List<String> = emptyList(),
+    val exclude: List<String> = emptyList(),
+    /** `e:#staff`: the only player word `e:` takes. */
+    val excludeUsers: List<String> = emptyList(),
+)
 
 object ParamManager {
     private val tokenRegex = Regex("^([a-z]+):(.+)$")
     private val durationRegex = Regex("^(\\d+(?:\\.\\d+)?[wdhms])+$")
     private val durationUnit = Regex("(\\d+(?:\\.\\d+)?)([wdhms])")
 
-    fun parse(tokens: Array<String>): ParseResult {
-        var users: List<String> = emptyList()
-        var since: Long? = null
-        var until: Long? = null
-        var radius: Int? = null
-        var global = false
-        var chunkRadius: Int? = null
-        val rawActionTokens = mutableListOf<String>()
-        var include: List<String> = emptyList()
-        var exclude: List<String> = emptyList()
-        var source: String? = null
-        var context: String? = null
-        var origin: String? = null
-
+    /** Throws [IllegalArgumentException] with a message for the player. Action words come back lowercased, unchecked. */
+    fun values(tokens: Array<String>): ParamValues {
+        var values = ParamValues()
         for (token in tokens) {
             if (token.isBlank()) continue
 
-            val match = tokenRegex.matchEntire(token) ?: return ParseResult.Err("Invalid parameter: '$token'")
+            val match = tokenRegex.matchEntire(token) ?: throw IllegalArgumentException("Invalid parameter: '$token'")
             val keyStr = match.groupValues[1]
             val value = match.groupValues[2]
-            val key = ParamKey.fromKey(keyStr) ?: return ParseResult.Err("Unknown parameter: '$keyStr:'")
+            val key = ParamKey.fromKey(keyStr) ?: throw IllegalArgumentException("Unknown parameter: '$keyStr:'")
 
-            when (key) {
-                ParamKey.USER -> {
-                    users = value.split(',').filter { it.isNotBlank() }
-                }
-
-                ParamKey.TIME -> {
-                    val range = value.replace(",", "").split('-')
-                    if (range.size > 2) return ParseResult.Err("Invalid time: '$value'")
-                    val durations = range.map { parseDuration(it) ?: return ParseResult.Err("Invalid time: '$value' (try 1w2d3h4m5s)") }
-                    val now = System.currentTimeMillis()
-                    since = now - durations.max()
-                    until = if (durations.size == 2) now - durations.min() else null
-                }
-
-                ParamKey.RADIUS -> {
-                    if (value.equals("#global", true) || value.equals("global", true)) {
-                        radius = null
-                        global = true
-                        continue
+            values =
+                when (key) {
+                    ParamKey.USER -> {
+                        values.copy(users = value.split(',').filter { it.isNotBlank() })
                     }
-                    val r = value.toIntOrNull()
-                    if (r == null || r !in 0..MAX_RADIUS) return ParseResult.Err("Invalid radius: '$value'")
-                    radius = r
-                    global = false
-                }
 
-                ParamKey.CHUNK_RADIUS -> {
-                    val cr = value.toIntOrNull()
-                    if (cr == null || cr !in 1..MAX_CHUNK_RADIUS) {
-                        return ParseResult.Err("Invalid chunk radius: '$value'")
+                    ParamKey.TIME -> {
+                        val range = value.replace(",", "").split('-')
+                        require(range.size <= 2) { "Invalid time: '$value'" }
+                        val durations = range.map { requireNotNull(parseDuration(it)) { "Invalid time: '$value' (try 1w2d3h4m5s)" } }
+                        val now = System.currentTimeMillis()
+                        values.copy(since = now - durations.max(), until = if (durations.size == 2) now - durations.min() else null)
                     }
-                    chunkRadius = cr
-                }
 
-                ParamKey.ACTION -> {
-                    rawActionTokens += value
-                }
+                    ParamKey.RADIUS -> {
+                        if (value.equals("#global", true) || value.equals("global", true)) {
+                            values.copy(radius = null, global = true)
+                        } else {
+                            val r = value.toIntOrNull()
+                            require(r != null && r in 0..MAX_RADIUS) { "Invalid radius: '$value'" }
+                            values.copy(radius = r, global = false)
+                        }
+                    }
 
-                ParamKey.INCLUDE -> {
-                    include = value.split(',').filter { it.isNotBlank() }.map(::normalizeBlock)
-                }
+                    ParamKey.CHUNK_RADIUS -> {
+                        val cr = value.toIntOrNull()
+                        require(cr != null && cr in 1..MAX_CHUNK_RADIUS) { "Invalid chunk radius: '$value'" }
+                        values.copy(chunkRadius = cr)
+                    }
 
-                ParamKey.EXCLUDE -> {
-                    exclude = value.split(',').filter { it.isNotBlank() }.map(::normalizeBlock)
-                }
+                    ParamKey.ACTION -> {
+                        val words = value.split(',').map { it.trim().lowercase() }
+                        require(words.none { it.isBlank() }) { "Invalid action: ''" }
+                        values.copy(actions = values.actions + words)
+                    }
 
-                ParamKey.SOURCE -> {
-                    source = value.trim()
-                }
+                    ParamKey.INCLUDE -> {
+                        values.copy(include = value.split(',').filter { it.isNotBlank() }.map(::normalizeBlock))
+                    }
 
-                ParamKey.CONTEXT -> {
-                    context = value.trim()
+                    ParamKey.EXCLUDE -> {
+                        val (users, blocks) = value.split(',').filter { it.isNotBlank() }.partition { it.equals(STAFF, true) }
+                        values.copy(exclude = blocks.map(::normalizeBlock), excludeUsers = users.map { STAFF })
+                    }
                 }
-
-                ParamKey.ORIGIN -> {
-                    origin = value.trim()
-                }
-            }
         }
-
-        val splitActionTokens =
-            rawActionTokens
-                .flatMap { it.split(',') }
-                .map { it.trim() }
-        val actionTokens = splitActionTokens.filter { it.isNotBlank() }
-
-        if (source != null) {
-            if (context != null) return ParseResult.Err("s:/c: cannot be combined")
-            if (include.isNotEmpty() || exclude.isNotEmpty()) {
-                return ParseResult.Err("i:/e: are not supported with s:<source> lookups")
-            }
-            return ParseResult.Ok(
-                LookupQuery.Feature(FeatureLookupParams(source, users, since, until, radius, chunkRadius, actionTokens, origin)),
-            )
-        }
-
-        if (splitActionTokens.any { it.isBlank() }) {
-            return ParseResult.Err("Invalid action: ''")
-        }
-
-        val mappedStorageActions = actionTokens.map(::mapStorageAction)
-        if (mappedStorageActions.any { it != null }) {
-            if (mappedStorageActions.any { it == null }) {
-                return ParseResult.Err("Container actions cannot be combined with other action types")
-            }
-            return ParseResult.Ok(
-                LookupQuery.Storage(
-                    params =
-                        LookupParams(
-                            users = users,
-                            since = since,
-                            until = until,
-                            radius = radius,
-                            chunkRadius = chunkRadius,
-                            include = include,
-                            exclude = exclude,
-                            source = context,
-                            origin = origin,
-                            global = global,
-                        ),
-                    actions = mappedStorageActions.filterNotNull().flatten().toSet(),
-                ),
-            )
-        }
-
-        var actions: MutableSet<BlockAction>? = null
-        for (actionToken in actionTokens) {
-            val mapped = mapAction(actionToken) ?: return ParseResult.Err("Invalid action: '$actionToken'")
-            actions = (actions ?: mutableSetOf()).apply { addAll(mapped) }
-        }
-
-        return ParseResult.Ok(
-            LookupQuery.Block(
-                LookupParams(
-                    users = users,
-                    since = since,
-                    until = until,
-                    radius = radius,
-                    chunkRadius = chunkRadius,
-                    actions = actions,
-                    include = include,
-                    exclude = exclude,
-                    source = context,
-                    origin = origin,
-                    global = global,
-                ),
-            ),
-        )
+        return values
     }
 
+    const val STAFF = "#staff"
     private const val MAX_RADIUS = 30_000_000
     private const val MAX_CHUNK_RADIUS = 1_875_001
-
-    private fun mapAction(value: String): Set<BlockAction>? =
-        when (value.lowercase()) {
-            "break" -> setOf(BlockAction.BREAK)
-            "place" -> setOf(BlockAction.PLACE)
-            "block" -> setOf(BlockAction.BREAK, BlockAction.PLACE)
-            else -> null
-        }
-
-    private fun mapStorageAction(value: String): Set<StorageChangeAction>? =
-        when (value.lowercase()) {
-            "container", "storage", "item" -> StorageChangeAction.entries.toSet()
-            "+container", "+storage", "deposit" -> setOf(StorageChangeAction.DEPOSIT)
-            "-container", "-storage", "withdraw" -> setOf(StorageChangeAction.WITHDRAW)
-            else -> null
-        }
 
     private fun normalizeBlock(raw: String): String {
         val v = raw.lowercase()

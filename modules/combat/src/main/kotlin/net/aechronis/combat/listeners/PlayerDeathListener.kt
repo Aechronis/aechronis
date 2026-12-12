@@ -2,13 +2,18 @@ package net.aechronis.combat.listeners
 
 import net.aechronis.combat.Combat
 import net.aechronis.combat.objects.Vehicle
+import net.aechronis.combat.tasks.ActionBarManager
 import net.aechronis.combat.utils.CombatDamageKind
 import net.aechronis.combat.utils.GunAnimation
 import net.aechronis.combat.utils.LagCompensation
 import net.aechronis.combat.utils.clearCombatAttribution
 import net.aechronis.combat.utils.combatDamageKind
 import net.aechronis.combat.utils.combatWeapon
+import net.aechronis.utils.EntityTags
+import net.aechronis.utils.events.ActivityLogEvent
+import net.aechronis.utils.events.callLogEvent
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer
 import net.minestom.server.component.DataComponents
 import net.minestom.server.entity.Entity
 import net.minestom.server.entity.Player
@@ -26,6 +31,7 @@ object PlayerDeathListener {
         val killer = damage?.attacker
         val weapon = damage?.combatWeapon()
         val damageKind = damage?.combatDamageKind()
+        logKill(player, killer, weapon, damageKind)
         damage?.clearCombatAttribution()
 
         exitVehicles(player)
@@ -45,6 +51,44 @@ object PlayerDeathListener {
 
         // instantly respawn the player without showing the death screen
         player.sendPacket(ChangeGameStatePacket(ChangeGameStatePacket.Reason.ENABLE_RESPAWN_SCREEN, 1f))
+    }
+
+    private fun logKill(
+        victim: Player,
+        killer: Entity?,
+        weapon: Component?,
+        damageKind: CombatDamageKind?,
+    ) {
+        val instance = victim.instance ?: return
+        val killerName =
+            when (killer) {
+                null -> "#environment"
+                is Player -> killer.username
+                else -> "#${killer.entityType.key().value()}"
+            }
+        val weaponName = weapon?.let { PlainTextComponentSerializer.plainText().serialize(it) } ?: "-"
+        // Staff state of the killer, so a kill made vanished or in staff mode stands out in the log.
+        val flags =
+            (killer as? Player)
+                ?.let { player ->
+                    listOfNotNull(
+                        " vanished".takeIf { player.getTag(EntityTags.VANISHED) == true },
+                        " staffmode".takeIf { ActionBarManager.staffModeOn(player) },
+                    ).joinToString("")
+                }.orEmpty()
+        val detail = "weapon=$weaponName damage=${damageKind?.name?.lowercase() ?: "-"}$flags"
+        callLogEvent(
+            ActivityLogEvent(
+                (killer as? Player)?.uuid,
+                killerName,
+                victim.uuid,
+                "kill",
+                victim.username,
+                detail,
+                instance,
+                victim.position,
+            ),
+        )
     }
 
     // Minestom's default text gives PvP translations no killer, and the last hit may be stale or absent.

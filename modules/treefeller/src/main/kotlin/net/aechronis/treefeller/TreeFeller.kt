@@ -2,6 +2,10 @@ package net.aechronis.treefeller
 
 import net.aechronis.server.modules.ModuleScheduler
 import net.aechronis.treefeller.listeners.TreeFellerListener
+import net.aechronis.utils.events.BlockChangeLogEvent
+import net.aechronis.utils.events.BlockLogAction
+import net.aechronis.utils.events.LoggedBlockChange
+import net.aechronis.utils.events.callLogEvent
 import net.aechronis.vanilla.managers.Items
 import net.minestom.server.MinecraftServer
 import net.minestom.server.coordinate.BlockVec
@@ -414,6 +418,7 @@ object TreeFeller {
         val dropPos = Pos(base.first + 0.5, base.second + 0.5, base.third + 0.5)
         ModuleScheduler.submitTask {
             var done = 0
+            val felled = ArrayList<LoggedBlockChange>()
             while (done < perTick && index < ordered.size) {
                 val (pos, leaf) = ordered[index++]
                 done++
@@ -427,6 +432,7 @@ object TreeFeller {
                 }
                 val stateId = current.stateId()
                 instance.setBlock(x, y, z, Block.AIR)
+                felled += LoggedBlockChange(BlockVec(x, y, z), current, Block.AIR)
                 activePositions.remove(fellingPosition)
                 // Each break effect is a sound plus dozens of particles; thousands of leaves at once drop
                 // client FPS hard, so only every Nth leaf shows one.
@@ -444,6 +450,9 @@ object TreeFeller {
                         current.registry()?.material()?.let { listOf(ItemStack.of(it)) }
                     }
                 drops?.forEach { dropped.merge(it.material(), it.amount(), Int::plus) }
+            }
+            if (felled.isNotEmpty()) {
+                callLogEvent(BlockChangeLogEvent(instance, player.uuid, player.username, BlockLogAction.BREAK, "treefeller", felled))
             }
             // Hundreds of loose item entities also cost client FPS, so each tick's drops land merged at the base.
             // Spawned every tick, not at the end, so a module reload mid-fell can't lose them.

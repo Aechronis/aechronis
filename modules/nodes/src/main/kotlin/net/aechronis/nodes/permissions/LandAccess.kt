@@ -13,17 +13,52 @@ import net.aechronis.nodes.objects.TerritoryChunk
 import net.aechronis.nodes.objects.Town
 import net.aechronis.nodes.war.FlagWar
 import net.aechronis.nodes.war.Warzone
+import net.aechronis.utils.events.logActivity
 import net.minestom.server.coordinate.BlockVec
 import net.minestom.server.entity.Player
 import net.minestom.server.instance.block.Block
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 internal object LandAccess {
+    private const val BYPASS_LOG_MILLIS = 60_000L
+
+    // ponytail: never pruned; it holds staff x towns x 6 actions at most, so it stays small.
+    /** Last bypass row per (staff, town, action), so building in a town logs once a minute, not per block. */
+    private val bypassLogged = ConcurrentHashMap<Triple<UUID, String, LandAccessAction>, Long>()
+
     fun check(
         player: Player,
         position: BlockVec,
         action: LandAccessAction,
         block: Block? = null,
-    ): LandAccessDecision = LandAccessPolicy.evaluate(action, WorldLandAccessContext(player, position, action, block))
+    ): LandAccessDecision {
+        val context = WorldLandAccessContext(player, position, action, block)
+        val decision = LandAccessPolicy.evaluate(action, context)
+        // Only staff whose bypass granted this pay for the second evaluation; everyone else skips it.
+        if (context.bypassUsed && decision == LandAccessDecision.ALLOW) logBypass(player, position, action, context)
+        return decision
+    }
+
+    /** A staff bypass is logged only when it overrode a denial: what the same player would get without it. */
+    private fun logBypass(
+        player: Player,
+        position: BlockVec,
+        action: LandAccessAction,
+        context: WorldLandAccessContext,
+    ) {
+        val without = object : LandAccessContext by context {
+            override val bypass = false
+        }
+        if (LandAccessPolicy.evaluate(action, without) == LandAccessDecision.ALLOW) return
+        val town = context.townName
+        val now = System.currentTimeMillis()
+        val key = Triple(player.uuid, town, action)
+        val last = bypassLogged[key]
+        if (last != null && now - last < BYPASS_LOG_MILLIS) return
+        bypassLogged[key] = now
+        logActivity("bypass", player, target = town, detail = action.name.lowercase(), pos = position)
+    }
 }
 
 private class WorldLandAccessContext(
@@ -52,7 +87,13 @@ private class WorldLandAccessContext(
     override val hasResident: Boolean get() = resident != null
     override val outpost: Boolean get() = Outposts.contains(territory)
     override val wildernessAllowed: Boolean get() = hasWildernessPermissions(territory)
-    override val bypass: Boolean get() = checkNotNull(resident).hasTownPermissionBypass()
+    override val bypass: Boolean
+        get() = checkNotNull(resident).hasTownPermissionBypass().also { if (it) bypassUsed = true }
+
+    /** Set when [bypass] was read as true; the policy returns ALLOW right after each read that is. */
+    var bypassUsed = false
+        private set
+    val townName: String get() = town?.name ?: if (outpost) "outpost" else "-"
 
     // No block means an entity interaction (item frames), which always goes through town permissions.
     override val interactiveBlock: Boolean get() = block == null || isInteractiveBlock(block)

@@ -5,9 +5,9 @@ import net.aechronis.server.modules.ModuleContext
 
 class LoggerModule : AechronisModule {
     override val id = "logger"
-    override val dependencies = setOf("utils", "vanilla", "worldedit", "punishments")
+    override val dependencies = setOf("utils", "vanilla", "worldedit", "punishments", "luckperms")
 
-    override fun initialize(context: ModuleContext) = Logger.init(LoggerConfig(limit = 999999999))
+    override fun initialize(context: ModuleContext) = Logger.init(LoggerConfig())
 
     override fun prepareForShutdown(context: ModuleContext) = Logger.close()
 

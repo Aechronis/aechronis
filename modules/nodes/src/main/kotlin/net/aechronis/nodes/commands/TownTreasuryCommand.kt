@@ -55,7 +55,7 @@ class TownTreasuryCommand : NodesCommand("treasury", null, "deposit") {
                 Message.error(player, "The deposit only has ${town.coins} coins")
                 return@addSyntax
             }
-            val credited = runCatching { Economy.addCoins(player, amount) }
+            val credited = runCatching { Economy.addCoins(player, amount, "treasury withdraw ${town.name}") }
             if (credited.isFailure) {
                 check(Town.adjustCoins(town, amount)) { "Could not return $amount coins to ${town.name}" }
                 Message.error(player, "Could not withdraw coins: ${credited.exceptionOrNull()?.message}")
@@ -132,7 +132,7 @@ class TownTreasuryCommand : NodesCommand("treasury", null, "deposit") {
             }
             val member = session.members.getOrNull(event.slot) ?: return
             if (member.town !== session.town) return Message.error(player, "${member.name} is no longer in your town")
-            val taken = takeCoins(session.town, member, Long.MAX_VALUE)
+            val taken = takeCoins(player, session.town, member, Long.MAX_VALUE)
             Message.print(player, "Took $taken coins from ${member.name}. Deposit: ${session.town.coins} coins")
             println("[Treasury] ${player.username} took $taken coins from ${member.name} into ${session.town.name} (deposit ${session.town.coins})")
             ModuleScheduler.scheduleNextTick { if (player.isOnline && player.openInventory === session.inventory) open(player, session.town) }
@@ -148,7 +148,7 @@ class TownTreasuryCommand : NodesCommand("treasury", null, "deposit") {
             members.forEachIndexed { index, member ->
                 val due = share + if (index < remainder) 1 else 0
                 if (due == 0L) return@forEachIndexed
-                val taken = takeCoins(town, member, due)
+                val taken = takeCoins(player, town, member, due)
                 collected += taken
                 if (taken < due) short += member.name
             }
@@ -157,9 +157,9 @@ class TownTreasuryCommand : NodesCommand("treasury", null, "deposit") {
             if (short.isNotEmpty()) Message.print(player, "Could not pay their full share: ${short.joinToString(", ")}")
         }
 
-        private fun takeCoins(town: Town, member: Resident, limit: Long): Long {
+        private fun takeCoins(player: Player, town: Town, member: Resident, limit: Long): Long {
             val amount = minOf(limit, Economy.coinBalance(member.uuid) ?: 0L)
-            if (amount <= 0L || !Economy.removeCoins(member.uuid, amount)) return 0L
+            if (amount <= 0L || !Economy.removeCoins(member.uuid, amount, "treasury collect by ${player.username} into ${town.name}")) return 0L
             check(Town.adjustCoins(town, amount)) { "Could not deposit $amount coins taken from ${member.name} into ${town.name}" }
             return amount
         }

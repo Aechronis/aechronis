@@ -1,0 +1,641 @@
+#!/usr/bin/env python3
+"""Collect the evidence for one staff-audit window into a directory.
+
+Everything here is deterministic: it reads the server journal, LuckPerms, the economy databases,
+the towns feed and the logger's weekly SQLite files (v2, read-only), and writes plain files for the
+model to read. It makes no judgement beyond sorting commands and logger rows into files.
+
+    collect --since <epoch> --until <epoch> --out <dir> --policy <policy.md> [--prev-balances <json>]
+"""
+
+import argparse
+import bisect
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import urllib.request
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "lib"))
+import loggerdb  # noqa: E402
+
+LQ = os.environ.get("AUDIT_LQ", str(HERE / "lq"))
+SERVER_DIR = os.environ.get("AUDIT_SERVER_DIR", "/opt/aechronis/minecraft/main")
+LOGGER_DIR = os.environ.get("AUDIT_LOGGER_DIR", os.path.join(SERVER_DIR, "logger", "v2"))
+JOURNALCTL = os.environ.get("AUDIT_JOURNALCTL", "journalctl")
+UNIT = os.environ.get("AUDIT_UNIT", "minecraft-main")
+TOWNS_URL = os.environ.get("AUDIT_TOWNS_URL", "https://map.aechronis.net/nodes/towns.json")
+NON_STAFF_GROUPS = set(os.environ.get("AUDIT_NON_STAFF_GROUPS", "default supporter supporter-plus vip legend").split())
+
+# The journal is read this far before the window, to know who was in creative or staff mode
+# when the window opens and which commands ordinary players use.
+LOOKBACK = 7 * 86400
+
+CHAT_ROOTS = {
+    "msg", "r", "w", "m", "tell", "reply", "whisper", "tc", "nc", "ac", "gc", "lc", "sc", "g",
+    "allychat", "townchat", "nationchat", "globalchat", "localchat", "staffchat",
+}
+# Treated as staff commands however many players try them.
+ALWAYS_ADMIN = {
+    "give", "gamemode", "gm", "gmc", "gms", "gmsp", "gma", "gem", "gems", "coins", "eco", "nda", "lp", "luckperms",
+    "ca", "key", "keys", "module", "modules", "logger", "tp", "tphere", "teleport", "vanish", "staffmode",
+    "invsee", "inventorysee", "clear", "punish", "nodesadmin", "broadcast", "wand", "imageadmin", "stop",
+}
+# A command root counts as a staff command when staff make at least this share of its uses.
+ADMIN_SHARE = 0.4
+SUB_DEPTH = {"nda": 2, "nodesadmin": 2, "lp": 1, "ca": 1, "gem": 1, "gems": 1, "key": 1, "keys": 1, "logger": 1, "module": 1, "modules": 1,
+             "coins": 1, "eco": 1}
+GAMEMODE_ROOTS = {"gamemode": None, "gm": None, "gmc": "creative", "gms": "survival", "gmsp": "spectator", "gma": "adventure"}
+GAMEMODES = {"0": "survival", "s": "survival", "1": "creative", "c": "creative", "2": "adventure", "a": "adventure",
+             "3": "spectator", "sp": "spectator"}
+# Permissions a player can hold directly without being staff.
+PERK_PREFIXES = ("group.", "meta.", "prefix.", "suffix.", "weight.", "displayname.", "images.")
+
+COMMAND = re.compile(r"^\[Command\] (.+?): /(.*)$", re.S)
+JOIN = re.compile(r"^\[([+-])\] (\S+)$")
+# Only the console broadcast counts, so a chat message with the same words cannot fake a war.
+WAR = re.compile(r"ConsoleSender - Nodes (?:death ?)?war (enabled|disabled)\s*$")
+COLOR = re.compile("§.")
+ITEM = re.compile(r"^(-?\d+)×(.*)$")
+PAGE = re.compile(r"^\S+ page \d+$")  # flipping through result pages
+MODE_CHANGE = re.compile(r"^(\w+) -> (\w+)$")
+
+
+def iso(t):
+    return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def read_journal(start, end):
+    cmd = shlex.split(JOURNALCTL) + [
+        "-u", UNIT, "--since", f"@{int(start)}", "--until", f"@{int(end)}",
+        "-o", "json", "--output-fields=MESSAGE", "--no-pager", "--utc",
+    ]
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, text=True, errors="replace")
+    for line in p.stdout:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        message = entry.get("MESSAGE")
+        if isinstance(message, list):
+            message = bytes(message).decode("utf-8", "replace")
+        if isinstance(message, str):
+            yield int(entry["__REALTIME_TIMESTAMP"]) / 1e6, COLOR.sub("", message)
+    if p.wait() != 0:
+        sys.exit("collect: journalctl failed")
+
+
+class Lq:
+    """Runs SQL through bin/lq and parses its tab-separated output."""
+
+    def __init__(self, scratch):
+        self.scratch = scratch
+        self.n = 0
+
+    def __call__(self, db, sql, max_rows=20000):
+        self.n += 1
+        path = self.scratch / f"q{self.n}.sql"
+        path.write_text(sql)
+        p = subprocess.run([LQ, db, str(path), "--max-rows", str(max_rows), "--raw-ts"],
+                           capture_output=True, text=True, timeout=400)
+        if p.returncode != 0:
+            raise RuntimeError(f"lq {db} failed ({p.returncode}): {p.stderr.strip()[-400:]}")
+        results, rows, header, cut = [], None, None, []
+        for line in p.stdout.split("\n"):
+            if line.startswith("## "):
+                rows, header = [], None
+            elif rows is None:
+                continue
+            elif line.startswith("!! "):
+                raise RuntimeError(f"lq {db}: {line[3:]}")
+            elif re.match(r"^-- \d+ rows", line):
+                cut.append("cut at" in line)
+                results.append(rows)
+                rows = None
+            elif header is None:
+                header = [h.lower() for h in line.split("\t")]
+            else:
+                rows.append(dict(zip(header, line.split("\t"))))
+        self.cut = cut
+        return results
+
+
+def exempt_names(policy):
+    """Names listed as bullets under the policy's "Exempt accounts" heading."""
+    names, inside = [], False
+    for line in policy.read_text().splitlines():
+        if line.startswith("#"):
+            inside = "exempt accounts" in line.lower()
+        elif inside:
+            m = re.match(r"^\s*[-*]\s+`?([A-Za-z0-9_.]+)`?", line)
+            if m:
+                names.append(m.group(1))
+    return names
+
+
+def load_staff(lq):
+    groups, users, players = lq("luckperms", """
+        SELECT name, permission, "VALUE" v, contexts FROM luckperms_group_permissions ORDER BY name, permission ;;
+        SELECT uuid, permission, "VALUE" v, expiry, contexts FROM luckperms_user_permissions ;;
+        SELECT uuid, username FROM luckperms_players
+    """)
+    now = datetime.now(timezone.utc).timestamp()
+    username = {p["uuid"]: p["username"] for p in players}
+
+    def gated(contexts):
+        return "staffmode" in contexts
+
+    # Which groups reach the "*" permission, and whether only through a staffmode context.
+    parents = defaultdict(list)
+    wildcard = {}
+    for g in groups:
+        if g["v"] != "TRUE":
+            continue
+        if g["permission"].startswith("group."):
+            parents[g["name"]].append((g["permission"][6:], gated(g["contexts"])))
+        elif g["permission"] == "*":
+            wildcard[g["name"]] = gated(g["contexts"])
+
+    def reach(group, is_gated, seen):
+        """'always', 'staffmode' or None: how this group gets the wildcard."""
+        if group in seen:
+            return None
+        best = None
+        if group in wildcard:
+            best = "staffmode" if is_gated or wildcard[group] else "always"
+        for parent, edge_gated in parents[group]:
+            r = reach(parent, is_gated or edge_gated, seen | {group})
+            if r == "always" or (r and best is None):
+                best = r
+        return best
+
+    staff = {}
+    for u in users:
+        if u["v"] != "TRUE" or (int(u["expiry"]) and int(u["expiry"]) < now):
+            continue
+        perm, name = u["permission"], username.get(u["uuid"])
+        if not name:
+            continue
+        is_group = perm.startswith("group.")
+        if is_group and perm[6:] in NON_STAFF_GROUPS:
+            continue
+        if not is_group and perm.startswith(PERK_PREFIXES):
+            continue
+        s = staff.setdefault(name, {"uuid": u["uuid"], "groups": [], "perms": [], "wildcard": None})
+        if is_group:
+            s["groups"].append(perm[6:] + ("[staffmode]" if gated(u["contexts"]) else ""))
+            r = reach(perm[6:], gated(u["contexts"]), frozenset())
+        else:
+            s["perms"].append(perm + ("[staffmode]" if gated(u["contexts"]) else ""))
+            r = ("staffmode" if gated(u["contexts"]) else "always") if perm == "*" else None
+        if r == "always" or (r and s["wildcard"] is None):
+            s["wildcard"] = r
+    return staff, groups, username
+
+
+def load_towns():
+    try:
+        request = urllib.request.Request(TOWNS_URL, headers={"User-Agent": "aechronis-audit"})
+        with urllib.request.urlopen(request, timeout=20) as r:
+            data = json.load(r)
+    except Exception as e:  # the audit still works without town names
+        return {}, {}, f"towns feed unavailable ({e}); staff are listed without town or nation"
+    where = {}
+    towns = data.get("towns", {})
+    for uuid, r in data.get("residents", {}).items():
+        town = r.get("town")
+        role = ""
+        if town in towns:
+            if towns[town].get("leader") == uuid:
+                role = "leader"
+            elif uuid in (towns[town].get("officers") or []):
+                role = "officer"
+        where[uuid] = (r.get("name") or "", town or "", r.get("nation") or "", role)
+    return where, data, None
+
+
+def short(key):
+    return key.removeprefix("minecraft:")
+
+
+class LoggerEvidence:
+    """What the v2 logger recorded: staff state changes and staff actions, and every move of a staff-made stack.
+
+    Staff-made stacks carry a hidden origin mark (creative menu, /give, snapshot restore, or crafted from
+    one), so each row that moved one is flagged with who made it and how; `origin_ts` is the first row
+    that week to move a stack with that mark (the mark itself holds no time).
+    """
+
+    def __init__(self, since, until):
+        self.conn, self.weeks = loggerdb.connect(LOGGER_DIR, timeout=300)
+        a, b = int((since - LOOKBACK) * 1000), int(until * 1000)
+        kinds = ", ".join(f"'{k}'" for k in loggerdb.STAFF_KINDS)
+        self.activity = self.rows(
+            f"SELECT ts, user, uuid, target_user, target_uuid, kind, target, detail, x, y, z FROM activity "
+            f"WHERE ts BETWEEN ? AND ? AND kind IN ({kinds}) ORDER BY ts", a, b)
+        lo = int(since * 1000)
+        origin = "origin_source, origin_user, origin_ts"
+        self.tainted = sorted(
+            self.rows(f"SELECT ts, user, 'item' AS tbl, action, item, amount, x, y, z, {origin} FROM item "
+                      "WHERE tainted > 0 AND ts BETWEEN ? AND ?", lo, b)
+            + self.rows(f"SELECT ts, user, 'container' AS tbl, CASE WHEN amount > 0 THEN 'deposit' ELSE 'withdraw' END AS action, "
+                        f"item, abs(amount) AS amount, x, y, z, {origin} FROM container WHERE tainted > 0 AND ts BETWEEN ? AND ?", lo, b)
+            + self.rows(f"SELECT ts, user, 'block' AS tbl, action, new_state AS item, 1 AS amount, x, y, z, {origin} FROM block "
+                        "WHERE tainted > 0 AND ts BETWEEN ? AND ?", lo, b),
+            key=lambda r: r["ts"])
+        self.creative_takes = self.rows(
+            "SELECT ts, user, item, amount FROM item WHERE action = 'creative_take' AND ts BETWEEN ? AND ? ORDER BY ts", lo, b)
+        self.conn.close()
+
+    def rows(self, sql, *args):
+        cursor = self.conn.execute(sql, args)
+        labels = [d[0] for d in cursor.description]
+        return [dict(zip(labels, row)) for row in cursor]
+
+    def modes(self):
+        """(seconds, lower name, new mode) for every gamemode change, oldest first."""
+        for r in self.activity:
+            m = MODE_CHANGE.match(r["detail"]) if r["kind"] == "gamemode" else None
+            if m:
+                yield r["ts"] / 1000, r["user"].lower(), m.group(2)
+
+    def staffmodes(self):
+        """(seconds, lower name, on) for every staff mode flip, oldest first."""
+        for r in self.activity:
+            if r["kind"] == "staffmode":
+                yield r["ts"] / 1000, r["user"].lower(), r["detail"].startswith("on")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--since", type=float, required=True)
+    ap.add_argument("--until", type=float, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--policy", type=Path, required=True)
+    ap.add_argument("--prev-balances", type=Path)
+    args = ap.parse_args()
+    since, until, out = args.since, args.until, args.out
+    out.mkdir(parents=True, exist_ok=True)
+    scratch = out / ".sql"
+    scratch.mkdir(exist_ok=True)
+    lq = Lq(scratch)
+    warnings = []
+
+    exempt = {n.lower() for n in exempt_names(args.policy)}
+    staff, group_rows, lp_names = load_staff(lq)
+    towns, towns_data, towns_warning = load_towns()
+    if towns_warning:
+        warnings.append(towns_warning)
+    try:
+        logger = LoggerEvidence(since, until)
+        if not logger.weeks:
+            warnings.append(f"no logger week files in {LOGGER_DIR}")
+    except Exception as e:
+        logger = None
+        warnings.append(f"the logger could not be read ({e}); creative mode and staff mode are inferred from commands")
+    # Recorded by the server (logger rows) when readable, else inferred from commands as before.
+    recorded = logger is not None and bool(logger.weeks)
+    logged_modes = list(logger.modes()) if recorded else []
+    logged_staffmodes = list(logger.staffmodes()) if recorded else []
+
+    # --- one pass over the journal: state before the window, evidence inside it ---
+    seen_name = {}                 # lower -> name as the server prints it
+    uses = Counter()               # root -> uses by everyone, lookback included
+    staff_uses = Counter()         # root -> uses by staff
+    staffmode = set()              # lower names with staff mode believed on
+    mode = {}                      # lower name -> gamemode
+    creative_open = {}             # lower name -> start of the open creative window
+    creative = []                  # (lower name, start, end)
+    war_on, war_from, wars = False, None, []
+    lines = []                     # (ts, name, command, flags) inside the window
+    entries = 0
+
+    def set_mode(who, new, ts):
+        if mode.get(who) == "creative" and new != "creative" and who in creative_open:
+            creative.append((who, creative_open.pop(who), ts))
+        if new == "creative" and mode.get(who) != "creative":
+            creative_open[who] = ts
+        mode[who] = new
+
+    def catch_up(ts):
+        """Applies the logger's recorded gamemode and staff mode changes up to ts, in order."""
+        while logged_modes and logged_modes[0][0] <= ts:
+            t, who, new = logged_modes.pop(0)
+            set_mode(who, new, t)
+        while logged_staffmodes and logged_staffmodes[0][0] <= ts:
+            _, who, on = logged_staffmodes.pop(0)
+            (staffmode.add if on else staffmode.discard)(who)
+
+    for ts, message in read_journal(since - LOOKBACK, until):
+        entries += 1
+        catch_up(ts)
+        m = COMMAND.match(message)
+        if m:
+            name, command = m.group(1), m.group(2).strip()
+            who = name.lower()
+            seen_name[who] = name
+            parts = command.split()
+            root = parts[0].lower() if parts else ""
+            uses[root] += 1
+            is_staff = who in staff
+            if is_staff:
+                staff_uses[root] += 1
+                if recorded:
+                    pass  # the logger rows above already carry staff mode and gamemode
+                elif root == "staffmode" and len(parts) == 1:
+                    staffmode.symmetric_difference_update({who})
+                elif root in ("module", "modules") and len(parts) > 1 and parts[1].lower() == "reload":
+                    staffmode.clear()
+                elif root in GAMEMODE_ROOTS:
+                    new = GAMEMODE_ROOTS[root] or (parts[1].lower() if len(parts) > 1 else None)
+                    new = GAMEMODES.get(new, new)
+                    target = parts[2].lower() if root in ("gamemode", "gm") and len(parts) > 2 else who
+                    if new:
+                        set_mode(target, new, ts)
+            if ts >= since:
+                flags = ("W" if war_on else "-") + ("S" if who in staffmode else "-") + ("C" if mode.get(who) == "creative" else "-")
+                lines.append((ts, name, command, flags))
+            continue
+        m = JOIN.match(message)
+        if m:
+            who = m.group(2).lower()
+            seen_name.setdefault(who, m.group(2))
+            if m.group(1) == "-":
+                set_mode(who, "survival", ts)  # the server resets the gamemode at the next join
+            continue
+        m = WAR.search(message)
+        if m:
+            if m.group(1) == "enabled" and not war_on:
+                war_on, war_from = True, ts
+            elif m.group(1) == "disabled" and war_on:
+                war_on = False
+                wars.append((war_from, ts))
+            continue
+        if message.startswith("Started " + UNIT):
+            staffmode.clear()
+            for who in list(mode):
+                set_mode(who, "survival", ts)
+    if entries == 0:
+        sys.exit("collect: the journal returned nothing; is it readable by this user?")
+    catch_up(until)
+    for who, start in creative_open.items():
+        creative.append((who, start, until))
+    if war_on:
+        wars.append((war_from, None))
+    wars = [(a, b) for a, b in wars if b is None or b >= since]
+
+    def admin_root(root):
+        return root in ALWAYS_ADMIN or root.startswith("/") or (uses[root] and staff_uses[root] / uses[root] >= ADMIN_SHARE)
+
+    # --- commands, sorted into files ---
+    files = defaultdict(list)
+    summary = Counter()
+    for ts, name, command, flags in lines:
+        who = name.lower()
+        parts = command.split()
+        root = parts[0].lower() if parts else ""
+        line = (ts, flags, name, command)
+        files["commands-all.log"].append(line)
+        if root in CHAT_ROOTS:
+            if who in staff and who not in exempt and len(parts) > 1:
+                files["staff-chat.log"].append(line)
+            continue
+        if who not in staff:
+            if admin_root(root):
+                files["nonstaff-admin.log"].append(line)
+        elif who in exempt:
+            if admin_root(root):
+                files["exempt-admin.log"].append(line)
+        elif admin_root(root):
+            files["staff-admin.log"].append(line)
+            summary[(name, " ".join(p.lower() for p in parts[: 1 + SUB_DEPTH.get(root, 0)]))] += 1
+        else:
+            files["staff-play.log"].append(line)
+
+    for name in ("commands-all.log", "staff-admin.log", "staff-play.log", "staff-chat.log", "exempt-admin.log", "nonstaff-admin.log"):
+        with open(out / name, "w") as f:
+            previous, repeat = None, 0
+
+            def flush():
+                if previous:
+                    ts, flags, who, command = previous
+                    f.write(f"{iso(ts)} {flags} {who}: /{command}" + (f"  (×{repeat})" if repeat > 1 else "") + "\n")
+
+            for line in files[name]:
+                same = previous and line[1:3] == previous[1:3] and (
+                    line[3] == previous[3] or (PAGE.match(line[3]) and PAGE.match(previous[3])))
+                if same:
+                    repeat += 1
+                    continue
+                flush()
+                previous, repeat = line, 1
+            flush()
+
+    with open(out / "summary.tsv", "w") as f:
+        f.write("player\tcommand\tuses\n")
+        for (name, key), n in sorted(summary.items(), key=lambda kv: (kv[0][0].lower(), -kv[1])):
+            f.write(f"{name}\t/{key}\t{n}\n")
+
+    # --- who the staff are ---
+    def display(who):
+        return seen_name.get(who, who)
+
+    with open(out / "staff.tsv", "w") as f:
+        f.write("name\texempt\tgroups\tdirect_permissions\twildcard\ttown\tnation\ttown_role\tuuid\tcommands_in_window\n")
+        counts = Counter(name.lower() for _, name, _, _ in lines)
+        for who, s in sorted(staff.items()):
+            _, town, nation, role = towns.get(s["uuid"], ("", "", "", ""))
+            f.write("\t".join([
+                display(who), "exempt" if who in exempt else "", " ".join(sorted(s["groups"])) or "-",
+                " ".join(sorted(s["perms"])) or "-", s["wildcard"] or "no", town or "-", nation or "-", role or "-",
+                s["uuid"], str(counts[who]),
+            ]) + "\n")
+    with open(out / "towns.tsv", "w") as f:
+        f.write("town\tnation\tleader\tofficers\tresidents\tterritories\tai\n")
+        nation_of = {t: n for n, v in towns_data.get("nations", {}).items() for t in v.get("towns") or []}
+        for name, t in sorted(towns_data.get("towns", {}).items()):
+            leader = towns.get(t.get("leader"), ("",))[0] or "-"
+            f.write(f"{name}\t{nation_of.get(name, '-')}\t{leader}\t{len(t.get('officers') or [])}\t"
+                    f"{len(t.get('residents') or [])}\t{len(t.get('territories') or [])}\t{'ai' if t.get('ai') else ''}\n")
+    with open(out / "luckperms-groups.tsv", "w") as f:
+        f.write("group\tpermission\tvalue\tcontexts\n")
+        for g in group_rows:
+            f.write(f"{g['name']}\t{g['permission']}\t{g['v']}\t{g['contexts']}\n")
+
+    (actions,) = lq("luckperms", f"""
+        SELECT time, actor_name, type, acted_name, action FROM luckperms_actions
+            WHERE time BETWEEN {int(since)} AND {int(until)} ORDER BY time
+    """)
+    with open(out / "luckperms-actions.tsv", "w") as f:
+        f.write("time\tactor\ttype\ttarget\taction\n")
+        for a in actions:
+            f.write(f"{iso(int(a['time']))}\t{a['actor_name']}\t{a['type']}\t{a['acted_name']}\t{a['action']}\n")
+
+    # --- creative mode ---
+    by_player = defaultdict(list)
+    for who, start, end in sorted(creative, key=lambda c: c[1]):
+        start, end = max(start, since), min(end, until)
+        if end > start and who not in exempt:
+            by_player[who].append((start, end))
+
+    def clock(t):
+        return iso(t)[5:16] if until - since > 86400 else iso(t)[11:16]
+
+    def staff_label(name):
+        who = (name or "").lower()
+        return "exempt" if who in exempt else "staff" if who in staff else "player" if not who.startswith("#") else "system"
+
+    with open(out / "creative.md", "w") as f:
+        f.write("# Creative mode\n\n")
+        f.write("One section per non-exempt player who was in creative mode inside the audit window, from the server's\n"
+                "gamemode records (or the `/gamemode` commands in the journal when the logger can't be read; a stretch also\n"
+                "ends when they leave). Everything taken from the creative menu is listed, summed per item. Those stacks\n"
+                "carry a hidden staff-made mark: where they went afterwards is in `tainted.md`. Times are UTC.\n\n")
+        if not by_player:
+            f.write("Nobody was in creative mode in this period.\n")
+        for who, spans in sorted(by_player.items(), key=lambda kv: kv[1][0][0]):
+            minutes = sum(end - start for start, end in spans) / 60
+            f.write(f"## {display(who)}: {len(spans)} stretches, {minutes:.0f} min in creative\n\n")
+            f.write("Stretches: " + ", ".join(f"{clock(a)}–{iso(b)[11:16]}" for a, b in spans) + "\n\n")
+            if who not in staff:
+                f.write("Not in a staff group: creative was set on them by someone else, or the command was refused.\n\n")
+            if logger is None:
+                f.write("Inventory not checked (the logger could not be read).\n\n")
+                continue
+            taken = Counter()
+            for r in logger.creative_takes:
+                if r["user"].lower() == who and any(a * 1000 <= r["ts"] <= b * 1000 for a, b in spans):
+                    taken[loggerdb.blob(r["item"]).split("×", 1)[-1]] += r["amount"]
+            if taken:
+                f.write("| taken from the creative menu | amount |\n|---|---|\n")
+                for key, n in taken.most_common(60):
+                    f.write(f"| {key} | {n} |\n")
+                if len(taken) > 60:
+                    f.write(f"\n…and {len(taken) - 60} more items.\n")
+                f.write("\n")
+            else:
+                f.write("Nothing taken from the creative menu.\n\n")
+
+    # --- staff-made stacks: every move of one ---
+    tainted = logger.tainted if logger else []
+    with open(out / "tainted.md", "w") as f:
+        f.write("# Staff-made items\n\n"
+                "Every logged move in the window of a stack that carries the hidden staff-made mark: taken from the\n"
+                "creative menu, given with `/give`, put back by a snapshot restore, or crafted from such a stack.\n"
+                "Grouped by who made it. **Bold** rows are moves by a non-staff player: staff-made items reaching\n"
+                "players. Times are UTC.\n\n")
+        if logger is None:
+            f.write("The logger could not be read.\n")
+        elif not tainted:
+            f.write("No staff-made items moved in this period.\n")
+        groups = defaultdict(list)
+        for r in tainted:
+            if r["tbl"] == "item" and r["action"] == "creative_take":
+                continue  # the creation itself, already in creative.md
+            groups[(r["origin_user"] or "?", r["origin_source"] or "?")].append(r)
+        for (maker, source), rows in sorted(groups.items(), key=lambda kv: kv[1][0]["ts"]):
+            reached = sorted({r["user"] for r in rows if staff_label(r["user"]) == "player"})
+            f.write(f"## {maker} ({staff_label(maker)}), {source}: {len(rows)} moves"
+                    + (f", reached players: {', '.join(reached)}" if reached else "") + "\n\n")
+            for r in rows[:200]:
+                item = r["item"] if r["tbl"] == "block" else loggerdb.blob(r["item"]).split("×", 1)[-1]
+                line = (f"{iso(r['ts'] / 1000)} {r['user']} ({staff_label(r['user'])}) {r['action']} {r['amount']}×{short(str(item))} "
+                        f"at {r['x']},{r['y']},{r['z']} (mark first seen {iso(r['origin_ts'] / 1000) if r['origin_ts'] else '?'})")
+                f.write(f"- **{line}**\n" if staff_label(r["user"]) == "player" else f"- {line}\n")
+            if len(rows) > 200:
+                f.write(f"- …and {len(rows) - 200} more\n")
+            f.write("\n")
+
+    # --- staff actions the server recorded ---
+    actions_in_window = [r for r in (logger.activity if logger else []) if r["ts"] >= since * 1000]
+    with open(out / "staff-actions.tsv", "w") as f:
+        f.write("time\tkind\tactor\tactor_is\ttarget\tdetail\tx\ty\tz\n")
+        for r in actions_in_window:
+            target = r["target_user"] or r["target"] or "-"
+            f.write("\t".join([iso(r["ts"] / 1000), r["kind"], r["user"], staff_label(r["user"]), target,
+                                (r["detail"] or "-").replace("\t", " "), str(r["x"]), str(r["y"]), str(r["z"])]) + "\n")
+
+    # --- balances ---
+    (gems,) = lq("gems", "SELECT player_uuid, player_name, gem_amount FROM gems")
+    (coins,) = lq("coins", "SELECT player_uuid, coin_amount FROM coins")
+    names = {g["player_uuid"]: g["player_name"] for g in gems}
+    now_bal = {"gems": {g["player_uuid"]: int(g["gem_amount"]) for g in gems},
+               "coins": {c["player_uuid"]: int(c["coin_amount"]) for c in coins}}
+    (out / "balances.json").write_text(json.dumps({"taken": until, **now_bal}))
+    prev = None
+    if args.prev_balances and args.prev_balances.exists():
+        prev = json.loads(args.prev_balances.read_text())
+    staff_uuids = {s["uuid"]: who for who, s in staff.items()}
+
+    def who_is(uuid):
+        label = names.get(uuid) or lp_names.get(uuid) or uuid
+        return label + (" (staff)" if uuid in staff_uuids else "")
+
+    with open(out / "balances.md", "w") as f:
+        f.write("# Balances\n\nGems are the paid currency; `gem_transactions` holds shop purchases only, so a jump with no purchase\n"
+                "is a `/gem give` (look for it in the command files). Coins have no ledger at all.\n\n")
+        for kind in ("gems", "coins"):
+            f.write(f"## {kind}\n\nLargest: " + ", ".join(
+                f"{who_is(u)} {n:,}" for u, n in sorted(now_bal[kind].items(), key=lambda kv: -kv[1])[:10]) + "\n\n")
+            if prev and kind in prev:
+                rises = sorted(((n - prev[kind].get(u, 0), u) for u, n in now_bal[kind].items()), reverse=True)[:15]
+                rises = [(d, u) for d, u in rises if d > 0]
+                f.write(f"Largest increases since {iso(prev['taken'])}: "
+                        + (", ".join(f"{who_is(u)} +{d:,}" for d, u in rises) or "none") + "\n\n")
+            else:
+                f.write("No earlier snapshot to compare with (first run).\n\n")
+
+    # --- the index the model starts from ---
+    reviewed = [display(w) for w in sorted(staff) if w not in exempt]
+    with open(out / "brief.md", "w") as f:
+        f.write(f"# Audit window: {iso(since)} → {iso(until)} UTC ({(until - since) / 3600:.1f} h)\n\n")
+        if wars:
+            f.write("War: " + "; ".join(f"{iso(a)} → {iso(b) if b else 'still running'}" for a, b in wars) + "\n")
+        else:
+            f.write("War: none in this window\n")
+        f.write(f"Exempt accounts: {', '.join(sorted(display(e) for e in exempt)) or 'none'}\n")
+        f.write(f"Staff reviewed ({len(reviewed)}): {', '.join(reviewed)}\n\n")
+        f.write("| file | lines | what it holds |\n|---|---|---|\n")
+        for name, what in [
+            ("staff-admin.log", "every staff-type command by non-exempt staff: read all of it"),
+            ("summary.tsv", "the same, counted per player and command"),
+            ("creative.md", "creative-mode windows with what each player took from the creative menu"),
+            ("tainted.md", "every move of a staff-made stack (creative, /give, restore), bold where it reached a player"),
+            ("staff-actions.tsv", "recorded staff actions: gamemode, staffmode, vanish, invsee, protection bypass, economy, rollback, punish"),
+            ("luckperms-actions.tsv", "permission and rank changes in the window"),
+            ("balances.md", "gem and coin balances, and the largest increases since the last run"),
+            ("staff.tsv", "who is staff: groups, direct permissions, town and nation"),
+            ("towns.tsv", "every town as it stood when this was collected: nation, leader, sizes"),
+            ("luckperms-groups.tsv", "what each group grants"),
+            ("exempt-admin.log", "staff-type commands by exempt accounts: context only"),
+            ("nonstaff-admin.log", "non-staff players trying staff-type commands: almost all refused"),
+            ("staff-play.log", "ordinary gameplay commands by staff: search it, don't read it all"),
+            ("staff-chat.log", "chat and private messages sent by staff: search it for context"),
+            ("commands-all.log", "every command by every player: search only"),
+        ]:
+            path = out / name
+            count = sum(1 for _ in open(path)) if path.exists() else 0
+            f.write(f"| {name} | {count} | {what} |\n")
+        f.write("\nCommand lines read `time flags player: /command`. Flags: `W` a war was running, `S` the player had staff mode\n"
+                "on, `C` the player was in creative mode. " + (
+                    "`S` and `C` come from the server's own staff mode and gamemode records." if recorded else
+                    "`S` and `C` are inferred from earlier commands (the logger could not be read).")
+                + " `(×N)` marks a command repeated N times in a row. All times are UTC.\n")
+        if logger is not None:
+            f.write(f"Logger weeks read: {', '.join(logger.weeks) or 'none'}.\n")
+        if warnings:
+            f.write("\nProblems while collecting:\n" + "".join(f"- {w}\n" for w in warnings))
+
+    print(json.dumps({"staff": len(reviewed), "staff_admin_lines": len(files["staff-admin.log"]),
+                      "commands": len(lines), "lp_actions": len(actions), "creative_windows": sum(len(v) for v in by_player.values()),
+                      "logger_flags": len(tainted) + len(actions_in_window), "warnings": warnings, "war": bool(wars)}))
+
+
+if __name__ == "__main__":
+    main()

@@ -8,7 +8,7 @@ import net.minestom.server.item.Material
 
 class TreeFellerModule : AechronisModule {
     override val id = "treefeller"
-    override val dependencies = setOf("vanilla", "settings")
+    override val dependencies = setOf("utils", "vanilla", "settings")
 
     private val setting =
         PlayerSetting.toggle(

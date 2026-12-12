@@ -1,8 +1,8 @@
 package net.aechronis.logger.commands
 
 import net.aechronis.logger.Logger
-import net.aechronis.logger.objects.RollbackActor
-import net.aechronis.logger.utils.RollbackExecution
+import net.aechronis.logger.rollback.RollbackActor
+import net.aechronis.logger.rollback.RollbackExecution
 import net.aechronis.utils.Command
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor

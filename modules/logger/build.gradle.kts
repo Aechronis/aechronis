@@ -8,6 +8,6 @@ dependencies {
     compileOnly(project(":modules:vanilla"))
     compileOnly(project(":modules:worldedit"))
 
-    compileOnly(libs.h2)
-    compileOnly(libs.hikari)
+    compileOnly(libs.luckperms.api)
+    compileOnly(libs.sqlite.jdbc)
 }

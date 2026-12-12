@@ -1,5 +1,8 @@
 package net.aechronis.logger.objects
 
+import net.aechronis.logger.rollback.BlockChangePlan
+import net.aechronis.logger.rollback.RollbackOperationKind
+import net.aechronis.logger.rollback.RollbackPlan
 import net.aechronis.logger.utils.ItemCodec
 import net.aechronis.logger.utils.shutdownExecutor
 import net.minestom.server.instance.Chunk
@@ -63,7 +66,7 @@ class OriginalChunkService(
                                 ?: throw IllegalArgumentException("chunk $chunkX,$chunkZ is absent from $originalWorldPath")
                         try {
                             val liveChunk = instance.loadChunk(chunkX, chunkZ).join()
-                            compileChanges(liveChunk, originalChunk, timestamp)
+                            compileChanges(liveChunk, originalChunk)
                         } finally {
                             loader.unloadChunk(originalChunk)
                         }
@@ -101,7 +104,6 @@ class OriginalChunkService(
     private fun compileChanges(
         liveChunk: Chunk,
         originalChunk: Chunk,
-        timestamp: Long,
     ): List<BlockChangePlan> {
         check(liveChunk.minSection == originalChunk.minSection && liveChunk.maxSection == originalChunk.maxSection) {
             "original chunk has incompatible world height"
@@ -123,16 +125,13 @@ class OriginalChunkService(
                         if (sameBlock(current, original)) continue
                         changes +=
                             BlockChangePlan(
-                                blockLogId = null,
-                                timestamp = timestamp,
+                                refs = emptyList(),
                                 x = x,
                                 y = y,
                                 z = z,
                                 expectedState = current.state(),
-                                expectedMaterialKey = current.key().asString(),
                                 expectedNbt = ItemCodec.encodeBlockNbt(current.nbt()),
                                 targetState = original.state(),
-                                targetMaterialKey = original.key().asString(),
                                 targetNbt = ItemCodec.encodeBlockNbt(original.nbt()),
                                 expectedHandlerKey = current.handler()?.key?.asString(),
                                 targetHandlerKey = original.handler()?.key?.asString(),

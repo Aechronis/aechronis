@@ -1,0 +1,31 @@
+#!/bin/sh
+# Read-only SQL against the live server databases, for the staff audit.
+#   lq <logger|luckperms|gems|coins> <file.sql> [--max-rows N] [--timeout S] [--snbt] [--raw-ts]
+# Runs with an empty environment and no network, at idle priority, and is killed after 150 s.
+set -eu
+
+M=${AUDIT_SERVER_DIR:-/opt/aechronis/minecraft/main}
+lib=$(dirname "$(readlink -f "$0")")/../lib
+case "${1:-}" in
+    logger) ;;
+    luckperms) db=$M/luckperms/luckperms-h2-v2 ;;
+    gems) db=$M/economy/gems ;;
+    coins) db=$M/economy/coins ;;
+    *) echo "usage: lq <logger|luckperms|gems|coins> <file.sql> [--max-rows N] [--timeout S] [--snbt] [--raw-ts]" >&2; exit 2 ;;
+esac
+kind=$1
+shift
+[ -f "${1:-}" ] || { echo "lq: give the path of a .sql file (statements separated by ;;)" >&2; exit 2; }
+
+if [ "$kind" = logger ]; then
+    # The v2 logger: weekly SQLite files, opened read-only (Python's sqlite3, no extra install).
+    exec env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+        unshare -rn -- nice -n 19 timeout -k 5 150 \
+        python3 -I "$lib/lq_logger.py" "$M/logger/v2" "$@"
+fi
+
+exec env -i PATH=/usr/bin:/bin LANG=C.UTF-8 \
+    unshare -rn -- nice -n 19 timeout -k 5 150 \
+    java -Xmx384m -XX:+UseSerialGC -Duser.timezone=UTC -Dfile.encoding=UTF-8 \
+    -cp "$lib/h2.jar" "$lib/LQ.java" \
+    "jdbc:h2:nolock:$db;ACCESS_MODE_DATA=r;TRACE_LEVEL_FILE=0;CASE_INSENSITIVE_IDENTIFIERS=TRUE" "$@"

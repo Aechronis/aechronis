@@ -1,5 +1,6 @@
 package net.aechronis.server
 
+import net.aechronis.server.events.ConsoleCommandEvent
 import net.minestom.server.MinecraftServer
 import net.minestom.server.command.builder.CommandResult
 
@@ -28,6 +29,7 @@ internal object ConsoleCommandReader {
     private fun execute(command: String) {
         val manager = MinecraftServer.getCommandManager()
         try {
+            MinecraftServer.getGlobalEventHandler().call(ConsoleCommandEvent(command))
             when (manager.execute(manager.consoleSender, command).type) {
                 CommandResult.Type.UNKNOWN -> System.err.println("Unknown command: ${command.substringBefore(' ')}")
                 CommandResult.Type.INVALID_SYNTAX -> System.err.println("Invalid syntax: $command")

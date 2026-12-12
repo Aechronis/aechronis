@@ -1,6 +1,8 @@
 package net.aechronis.music.listeners
 
 import net.aechronis.server.modules.ModuleEvents
+import net.aechronis.utils.events.BlockLogAction
+import net.aechronis.utils.events.logPlayerBlockChange
 import net.aechronis.vanilla.managers.Items
 import net.aechronis.vanilla.managers.Jukeboxes
 import net.minestom.server.MinecraftServer
@@ -28,10 +30,9 @@ object JukeboxListener {
             if (event.block.getTag(Jukeboxes.PLAYING_TAG) == true && Jukeboxes.songFor(recordItem) != null) {
                 Jukeboxes.stop(event.instance, position, event.block)
             } else {
-                event.instance.setBlock(
-                    position,
-                    event.block.withTag(Jukeboxes.RECORD_ITEM_TAG, null).withTag(Jukeboxes.PLAYING_TAG, null),
-                )
+                val emptied = event.block.withTag(Jukeboxes.RECORD_ITEM_TAG, null).withTag(Jukeboxes.PLAYING_TAG, null)
+                event.instance.setBlock(position, emptied)
+                logPlayerBlockChange(event.player, BlockLogAction.PLACE, event.instance, position, event.block, emptied)
                 if (!event.player.inventory.addItemStack(recordItem)) event.player.dropItem(recordItem)
             }
             return
@@ -41,10 +42,9 @@ object JukeboxListener {
         val song = Jukeboxes.songFor(held) ?: return
         val item = held.withAmount(1)
         event.player.setItemInMainHand(if (held.amount() == 1) ItemStack.AIR else held.withAmount(held.amount() - 1))
-        event.instance.setBlock(
-            position,
-            event.block.withTag(Jukeboxes.RECORD_ITEM_TAG, item).withTag(Jukeboxes.PLAYING_TAG, true),
-        )
+        val filled = event.block.withTag(Jukeboxes.RECORD_ITEM_TAG, item).withTag(Jukeboxes.PLAYING_TAG, true)
+        event.instance.setBlock(position, filled)
+        logPlayerBlockChange(event.player, BlockLogAction.PLACE, event.instance, position, event.block, filled)
         Jukeboxes.play(event.instance, position, song, item)
     }
 
@@ -59,7 +59,10 @@ object JukeboxListener {
         val instance = event.player.instance ?: return
         val position = event.blockPosition
         Jukeboxes.stop(instance, position, event.block)
+        // The break event is cancelled above, so the logger only sees this break through its log event.
+        val broken = instance.getBlock(position)
         instance.setBlock(position, Block.AIR)
+        logPlayerBlockChange(event.player, BlockLogAction.BREAK, instance, position, broken, Block.AIR)
 
         val dropPosition = position.add(0.5, 0.5, 0.5).asPos()
         Items.spawn(instance, dropPosition, ItemStack.of(Material.JUKEBOX))

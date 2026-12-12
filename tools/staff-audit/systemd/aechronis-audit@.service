@@ -1,0 +1,35 @@
+[Unit]
+Description=Aechronis staff audit (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=audit
+Group=audit
+SupplementaryGroups=systemd-journal
+EnvironmentFile=/etc/aechronis-audit/env
+WorkingDirectory=/var/lib/aechronis-audit
+ExecStart=/opt/aechronis-audit/bin/run-audit %i
+TimeoutStartSec=55min
+
+# Never compete with the game server.
+Nice=19
+IOSchedulingClass=idle
+CPUWeight=10
+MemoryHigh=3G
+MemoryMax=4G
+
+# Read-only everywhere but its own state directory. lq needs user namespaces, so those stay allowed.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/aechronis-audit
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+

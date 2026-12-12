@@ -304,12 +304,12 @@ object BlockShop {
             return
         }
         val amount = (cost * blocksPerCoin(material)).toInt()
-        if (!Economy.removeCoins(player.uuid, cost)) {
+        if (!Economy.removeCoins(player.uuid, cost, "blockshop ${material.key().value()}")) {
             player.sendMessage(Component.text("Not enough coins", NamedTextColor.RED))
             return
         }
         if (!giveAll(player, material, amount)) {
-            Economy.addCoins(player, cost)
+            Economy.addCoins(player, cost, "blockshop refund")
             player.sendMessage(Component.text("Not enough inventory space", NamedTextColor.RED))
             return
         }

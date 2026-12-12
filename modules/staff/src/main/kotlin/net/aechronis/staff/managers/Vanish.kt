@@ -4,7 +4,9 @@ import net.aechronis.server.hasPermission
 import net.aechronis.server.modules.ModuleContext
 import net.aechronis.server.modules.ModulePermissions
 import net.aechronis.server.modules.ModuleScheduler
+import net.aechronis.utils.EntityTags
 import net.aechronis.utils.VisibilityRules
+import net.aechronis.utils.events.logActivity
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.minestom.server.MinecraftServer
@@ -70,6 +72,7 @@ object Vanish {
             vanished[uuid] = state
             if (saved.previousGameMode != null) player.gameMode = GameMode.SPECTATOR
             player.isGlowing = true
+            player.setTag(EntityTags.VANISHED, true)
             updateVisibility(player)
         }
         refreshVisibility()
@@ -96,6 +99,8 @@ object Vanish {
         require(level > 0) { "A vanish level is required" }
         vanished[player.uuid] = State(level)
         player.isGlowing = true
+        player.setTag(EntityTags.VANISHED, true)
+        logActivity("vanish", player, detail = "on level=$level")
         updateVisibility(player)
         player.sendMessage(Component.text("You are now vanished (level $level).", NamedTextColor.LIGHT_PURPLE))
         refreshVisibility()
@@ -108,6 +113,8 @@ object Vanish {
         val state = vanished.remove(player.uuid) ?: return
         state.previousGameMode?.let { player.gameMode = it }
         player.isGlowing = false
+        player.removeTag(EntityTags.VANISHED)
+        logActivity("vanish", player, detail = "off")
         updateVisibility(player)
         player.sendMessage(Component.text("You are now visible.", NamedTextColor.LIGHT_PURPLE))
         refreshVisibility()
@@ -174,7 +181,8 @@ object Vanish {
     }
 
     private fun onDisconnect(event: PlayerDisconnectEvent) {
-        vanished.remove(event.player.uuid)
+        if (vanished.remove(event.player.uuid) != null) logActivity("vanish", event.player, detail = "off (left)")
+        event.player.removeTag(EntityTags.VANISHED)
         VisibilityRules.remove(event.player, VISIBILITY_RULE_OWNER)
     }
 
@@ -193,6 +201,7 @@ object Vanish {
             players[uuid]?.let { player ->
                 state.previousGameMode?.let { player.gameMode = it }
                 player.isGlowing = false
+                player.removeTag(EntityTags.VANISHED)
                 VisibilityRules.remove(player, VISIBILITY_RULE_OWNER)
             }
         }

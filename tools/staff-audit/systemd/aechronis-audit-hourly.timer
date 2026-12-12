@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly Aechronis staff audit
+
+[Timer]
+OnCalendar=hourly
+AccuracySec=1s
+Persistent=true
+Unit=aechronis-audit@hourly.service
+
+[Install]
+WantedBy=timers.target
