@@ -141,6 +141,8 @@ internal class PunishmentBridge(
             if (records.any { it.revokedAt == null && (it.active() || it.type == Type.WARN) }) {
                 interactionButton(ButtonStyle.Danger, "$REMOVE$id") { label = "Remove strike" }
             }
+            // Warnings have nothing to end; only a running punishment can be cut short.
+            if (records.any { it.active() }) interactionButton(ButtonStyle.Primary, "$EARLY$id") { label = "End early (keep strike)" }
             if (records.any { it.incomplete }) interactionButton(ButtonStyle.Success, "$DONE$id") { label = "Mark nuke/rollback done" }
             interactionButton(ButtonStyle.Secondary, "$ADD_EVIDENCE$id") { label = "Add evidence" }
         }
@@ -162,7 +164,7 @@ internal class PunishmentBridge(
                     else -> 0xED4245
                 },
             )
-        field("Player", true) { "${first.name}\n`${first.uuid}`" }
+        field("Player", true) { "${first.name}\n`${first.uuid}`\n[Bans page]($BANS_PAGE${first.uuid})" }
         links.discord(first.uuid)?.let { field("Discord", true) { "<@$it>" } }
         field("Punishment", true) {
             records.joinToString("\n") { record ->
@@ -215,6 +217,15 @@ internal class PunishmentBridge(
                             }
                         }
                     }
+                EARLY ->
+                    interaction.modal("End record #$id early (strike stays)", "$EARLY$id") {
+                        actionRow {
+                            textInput(TextInputStyle.Paragraph, "reason", "Unban message") {
+                                required = true
+                                allowedLength = 1..512
+                            }
+                        }
+                    }
                 DONE -> {
                     val done = Punishments.markDone(id).isNotEmpty()
                     interaction.respondEphemeral { content = if (done) "Marked the nuke/rollback done." else "It was already marked done." }
@@ -235,7 +246,7 @@ internal class PunishmentBridge(
     private suspend fun onModal(event: ModalSubmitInteractionCreateEvent) {
         val interaction = event.interaction
         val action = interaction.modalId.substringBefore(':', "") + ":"
-        if (action != REMOVE && action != ADD_EVIDENCE) return
+        if (action != REMOVE && action != EARLY && action != ADD_EVIDENCE) return
         val id = interaction.modalId.substringAfter(':').toLongOrNull() ?: return
         if (!requests.claim(interaction.id.toString())) return
         guarded("form") {
@@ -251,11 +262,17 @@ internal class PunishmentBridge(
                     .orEmpty()
             }
             val reply =
-                if (action == REMOVE) {
+                if (action == REMOVE || action == EARLY) {
                     val user = interaction.user
                     val staff = Staff(links.player(user.id.toString()), user.username.take(32))
-                    val lifted = Punishments.removeStrike(id, staff, input("reason").ifEmpty { "Lifted from Discord" })
-                    if (lifted.isEmpty()) "Record #$id was already lifted or has expired." else "Removed the strike of record #$id."
+                    val reason = input("reason").ifEmpty { "Lifted from Discord" }
+                    val remove = action == REMOVE
+                    val lifted = if (remove) Punishments.removeStrike(id, staff, reason) else Punishments.endEarly(id, staff, reason)
+                    when {
+                        lifted.isEmpty() -> "Record #$id was already lifted or has expired."
+                        remove -> "Removed the strike of record #$id."
+                        else -> "Ended record #$id early. The strike stays."
+                    }
                 } else {
                     val clips = input("links").lines().map(String::trim).filter { it.startsWith("https://") || it.startsWith("http://") }
                     when {
@@ -290,10 +307,13 @@ internal class PunishmentBridge(
     }
 
     private companion object {
+        /** The public bans site opens a player's profile from `?q=<name or uuid>`. */
+        const val BANS_PAGE = "https://aechronis.net/bans?q="
         const val REMOVE = "punish-lift:"
+        const val EARLY = "punish-early:"
         const val DONE = "punish-done:"
         const val ADD_EVIDENCE = "punish-add-evidence:"
-        val ACTIONS = setOf(REMOVE, DONE, ADD_EVIDENCE)
+        val ACTIONS = setOf(REMOVE, EARLY, DONE, ADD_EVIDENCE)
         val OWN_LINE = setOf("Staff", "Reason")
     }
 }

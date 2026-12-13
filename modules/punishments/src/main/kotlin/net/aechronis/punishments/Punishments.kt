@@ -335,6 +335,16 @@ object Punishments {
         return lifted
     }
 
+    /** Ends the offence of record [id] early (mercy) but leaves its strike on the row. Blocking. */
+    fun endEarly(
+        id: Long,
+        staff: Staff,
+        reason: String,
+    ): List<Record> {
+        val record = repository.record(id) ?: return emptyList()
+        return lift(record.offence, staff, reason)
+    }
+
     private fun lift(
         offence: String,
         staff: Staff,
