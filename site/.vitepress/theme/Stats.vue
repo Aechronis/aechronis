@@ -1,5 +1,9 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { archiveRequest } from './stats-archive.js'
+
+// archive: URL of a past iteration's frozen stats.json; the page then reads that file instead of the live API.
+const props = defineProps({ archive: { type: String, default: '' }, title: { type: String, default: 'Stats' } })
 
 // Public HTTPS endpoint of the server's stats module (GET /stats?sort=&player=&type=&scope=&week=, type = player | town | nation).
 const api = import.meta.env.DEV ? 'http://localhost:8090/stats' : 'https://stats.aechronis.net/stats'
@@ -41,6 +45,7 @@ function clock(time) {
 }
 
 async function request(params, path = '') {
+  if (props.archive) return archiveRequest(props.archive, params, path)
   const response = await fetch(`${api}${path}?${new URLSearchParams(params)}`)
   if (!response.ok) throw new Error()
   return response.json()
@@ -496,7 +501,8 @@ watch(() => scope.value === 'war' && Boolean(chart.value), on => { if (on) nextT
 let timer
 onMounted(async () => {
   window.addEventListener('keydown', slashFocus)
-  timer = setInterval(() => { if (!document.hidden) load() }, 30000)
+  // An archive never changes, so only the live board polls.
+  if (!props.archive) timer = setInterval(() => { if (!document.hidden) load() }, 30000)
   load()
   try {
     const [towns, nations, war] = await Promise.all([
@@ -520,7 +526,7 @@ onUnmounted(() => {
 <template>
   <div class="st" :class="{ 'st-war': scope === 'war' }">
     <header class="st-bar">
-      <h1 class="st-title">Stats</h1>
+      <h1 class="st-title">{{ title }}</h1>
 
       <div class="st-search" @focusout="e => { if (!e.currentTarget.contains(e.relatedTarget)) search.open = false }">
         <svg aria-hidden="true" viewBox="0 0 24 24" class="st-search-icon"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>

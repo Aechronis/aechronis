@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 const iterationsDir = fileURLToPath(new URL('../src/iterations/', import.meta.url))
 const iterations = readdirSync(iterationsDir, { withFileTypes: true })
   .filter(entry => entry.isDirectory() && !entry.name.startsWith('.')
-    && ['buildings', 'weapons', 'vehicles'].some(page => existsSync(join(iterationsDir, entry.name, `${page}.md`))))
+    && ['buildings', 'weapons', 'vehicles', 'stats'].some(page => existsSync(join(iterationsDir, entry.name, `${page}.md`))))
   .sort((a, b) => a.name.localeCompare(b.name))
   .map(entry => {
     const { title } = JSON.parse(readFileSync(join(iterationsDir, entry.name, 'iteration.json'), 'utf8'))
@@ -17,7 +17,7 @@ const iterations = readdirSync(iterationsDir, { withFileTypes: true })
     return {
       text: title,
       collapsed: false,
-      items: ['weapons', 'vehicles', 'buildings']
+      items: ['weapons', 'vehicles', 'buildings', 'stats']
         .filter(page => existsSync(join(iterationsDir, entry.name, `${page}.md`)))
         .map(page => ({ text: page[0].toUpperCase() + page.slice(1), link: `/iterations/${entry.name}/${page}` })),
     }
