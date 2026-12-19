@@ -53,16 +53,20 @@
 * The following are permitted:
   * (a) the default Lunar and Feather clients;
   * (b) utility mods approved by Staff, such as Error Utils;
-  * (c) minimaps, including player radar;
+  * (c) minimaps and world maps, provided that entity radar, cave mode and every other function prohibited by Section 3.4 is disabled;
   * (d) Replay Mod and client-side health indicators;
   * (e) Litematica and Schematica for building, including downloading schematics of the Player's own builds, provided that easy-place and printer functions are not used for PvP or for placing blocks during war.
 * A Player in doubt as to whether software is permitted shall ask Staff before using it.
+* This Section is subject to Section 3.4. Permitted software shall not be used for any function that Section 3.4 prohibits.
 
 ### 3.4 Prohibited software
 * The following are prohibited:
   * (a) hacked clients and any modification giving an unfair advantage, including ESP, X-ray and other vision hacks, freecam, aimbot and triggerbot;
   * (b) macros and automation, including mining macros, inventory-move mods and mouse tweaks;
-  * (c) artillery or mortar calculator programs. Basic spreadsheet calculation of distance is permitted.
+  * (c) artillery or mortar calculator programs. Basic spreadsheet calculation of distance is permitted;
+  * (d) any function that reveals the presence or position of an entity, container, ore, block or underground space that the unmodified Minecraft client would not show, including but not limited to entity radar, ESP, tracers, cave mode, and hitboxes or health indicators visible through blocks.
+* Subparagraph (d) applies to every means used, including resource packs, shaders, external programs and second devices; to every entity, including allies and animals, whether or not within line of sight; and to default features of permitted software, whether or not an advantage was gained. It does not apply to information displayed by the Server itself.
+* A Player shall disable every such function before joining the Server, shall not circumvent any measure by which the Server disables one, and shall not knowingly use or pass on information obtained through one. That the Server does not block a function is not permission to use it.
 
 ### 3.5 Screenshares
 * Staff shall request a screenshare only where strong evidence exists, such as an anticheat flag or a reviewed clip, and shall not request routine scans of a Player's computer.

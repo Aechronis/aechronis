@@ -114,6 +114,7 @@ val runtimeModuleProjects =
         ":modules:whitelist",
         ":modules:horses",
         ":modules:server-links",
+        ":modules:xaero",
         ":modules:regenerating-ores",
         ":modules:recipes",
         ":modules:worldedit",
