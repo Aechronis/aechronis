@@ -32,7 +32,7 @@ class Melee(
                     Attribute.ATTACK_DAMAGE,
                     AttributeModifier(
                         "${Tags.NAMESPACE}:attack_damage",
-                        damage,
+                        damage - 1.0,
                         AttributeOperation.ADD_VALUE,
                     ),
                     EquipmentSlotGroup.MAIN_HAND,

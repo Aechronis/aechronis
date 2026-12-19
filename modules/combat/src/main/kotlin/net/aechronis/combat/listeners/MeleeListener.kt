@@ -24,6 +24,7 @@ import net.minestom.server.event.entity.EntityDamageEvent
 import net.minestom.server.event.player.PlayerHandAnimationEvent
 import net.minestom.server.event.player.PlayerTickEvent
 import net.minestom.server.network.packet.server.play.EntityAnimationPacket
+import net.minestom.server.network.packet.server.play.EntityVelocityPacket
 import net.minestom.server.particle.Particle
 import net.minestom.server.potion.PotionEffect
 import kotlin.math.abs
@@ -38,6 +39,7 @@ object MeleeListener {
     private const val SPRINT_KNOCKBACK = 0.5
     private const val SWEEP_KNOCKBACK = 0.4
     private const val SWEEP_RANGE = 3.0
+    private const val SWEEP_DAMAGE = 1.0f
 
     private fun onEntityAttack(event: EntityAttackEvent) {
         val attacker = event.entity as? Player ?: return
@@ -100,7 +102,7 @@ object MeleeListener {
         }
 
         if (isSweeping) {
-            performSweepingAttack(attacker, target, cooldownProgress, currentTime)
+            performSweepingAttack(attacker, target, currentTime)
         }
 
         // attack sounds
@@ -121,29 +123,39 @@ object MeleeListener {
             attacker.vehicle == null &&
             !attacker.isSprinting
 
-    /** Combines vanilla's two impulses into one velocity update: away from the attacker, then along their facing. */
+    /**
+     * Combines vanilla's two impulses into one velocity update: away from the attacker and along their facing,
+     * facing first for sweeps like vanilla.
+     */
     private fun applyKnockback(
         attacker: Player,
         target: LivingEntity,
         hit: MeleeHit,
         basePower: Double,
         facingPower: Double,
+        facingFirst: Boolean = false,
     ) {
         var velocity = target.velocity
+        val yawRad = Math.toRadians(attacker.position.yaw.toDouble())
+        val facing = { v: Vec -> if (facingPower > 0.0) knockedBack(target, v, facingPower, sin(yawRad), -cos(yawRad)) else v }
 
+        if (facingFirst) velocity = facing(velocity)
         // partial hits skip the default knockback, like vanilla
         if (hit == MeleeHit.FULL) {
             val xd = attacker.position.x - target.position.x
             val zd = attacker.position.z - target.position.z
             velocity = knockedBack(target, velocity, basePower, xd, zd)
         }
+        if (!facingFirst) velocity = facing(velocity)
 
-        if (facingPower > 0.0) {
-            val yawRad = Math.toRadians(attacker.position.yaw.toDouble())
-            velocity = knockedBack(target, velocity, facingPower, sin(yawRad), -cos(yawRad))
+        if (velocity == target.velocity) return
+        if (target is Player) {
+            // vanilla sends the knockback to the victim only and keeps the server's pre-hit velocity,
+            // so leftover knockback never stacks into the next hit of a combo
+            target.sendPacket(EntityVelocityPacket(target.entityId, velocity.div(TICKS_PER_SECOND)))
+        } else {
+            target.velocity = velocity
         }
-
-        if (velocity != target.velocity) target.velocity = velocity
     }
 
     private fun knockedBack(
@@ -176,7 +188,6 @@ object MeleeListener {
     private fun performSweepingAttack(
         attacker: Player,
         primaryTarget: LivingEntity,
-        cooldownProgress: Double,
         currentTime: Long,
     ) {
         // sweeping particles and sound
@@ -205,15 +216,15 @@ object MeleeListener {
         nearbyEntities?.forEach { entity ->
             val livingEntity = entity as LivingEntity
 
-            // apply sweeping damage and set iframes
+            // vanilla sweep damage is a flat 1 without Sweeping Edge
             val damageSource =
-                Damage(DamageType.PLAYER_ATTACK, attacker, attacker, null, cooldownProgress.toFloat())
+                Damage(DamageType.PLAYER_ATTACK, attacker, attacker, null, SWEEP_DAMAGE)
                     .withCombatAttribution(CombatDamageKind.MELEE, meleeWeaponName(attacker))
             val hit = Combat.applyMeleeDamage(livingEntity, damageSource, currentTime)
             if (hit == MeleeHit.NONE) return@forEach
 
             // apply sweeping knockback
-            applyKnockback(attacker, livingEntity, hit, SWEEP_KNOCKBACK, SWEEP_KNOCKBACK)
+            applyKnockback(attacker, livingEntity, hit, SWEEP_KNOCKBACK, SWEEP_KNOCKBACK, facingFirst = true)
         }
     }
 
@@ -228,7 +239,8 @@ object MeleeListener {
         val prevPos = positions.elementAtOrNull(positions.size - 2) ?: return true
         val dx = lastPos.x - prevPos.x
         val dz = lastPos.z - prevPos.z
-        val maxSpeed = player.getAttributeValue(Attribute.MOVEMENT_SPEED) * 2.5
+        // vanilla compares walkDist (horizontal distance * 0.6) against the movement speed attribute
+        val maxSpeed = player.getAttributeValue(Attribute.MOVEMENT_SPEED) / 0.6
 
         return dx * dx + dz * dz < maxSpeed * maxSpeed
     }
