@@ -29,6 +29,7 @@ import net.minestom.server.event.player.AsyncPlayerConfigurationEvent
 import net.minestom.server.event.server.ServerListPingEvent
 import net.minestom.server.instance.InstanceContainer
 import net.minestom.server.instance.anvil.AnvilLoader
+import net.minestom.server.instance.block.Block
 import net.minestom.server.ping.Status
 import net.minestom.server.registry.RegistryKey
 import net.minestom.server.tag.Tag
@@ -195,6 +196,10 @@ private fun startMinecraftServer(
             ),
         )
     Server.instance.setChunkSupplier(::TrackedChunk)
+    // dev only: fill chunks missing from the world files with a stone superflat (y 0..63); devRun sets the flag
+    if (System.getProperty("aechronis.dev.superflat") == "true") {
+        Server.instance.setGenerator { unit -> unit.modifier().fillHeight(0, 64, Block.STONE) }
+    }
     MinecraftServer.getInstanceManager().registerInstance(Server.instance)
     Server.loadSpawnPoint()
 

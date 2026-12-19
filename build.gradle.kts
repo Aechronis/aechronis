@@ -191,4 +191,17 @@ tasks.register<JavaExec>("devRun") {
     systemProperty("aechronis.dev.modulePaths", runtimeModuleProjects.joinToString(",") { it.removePrefix(":").replace(':', '/') })
     systemProperty("aechronis.dev.buildFiles", allprojects.joinToString(",") { relativePath(it.buildFile) })
     standardInput = System.`in`
+    // seed run/nodes on first launch from the fixed dev data plus the map's territories; later launches keep local edits
+    val devNodesSeed = layout.projectDirectory.dir("dev/nodes").asFile
+    val mapWorld = layout.projectDirectory.file("map/nodes/world.json").asFile
+    val devNodes = layout.projectDirectory.dir("run/nodes").asFile
+    doFirst {
+        if (!devNodes.exists()) {
+            devNodes.mkdirs()
+            mapWorld.copyTo(devNodes.resolve("world.json"))
+            listOf("towns.json", "buildings.json", "war.json").forEach {
+                devNodesSeed.resolve(it).copyTo(devNodes.resolve(it))
+            }
+        }
+    }
 }
