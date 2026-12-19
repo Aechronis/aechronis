@@ -39,7 +39,7 @@ object NationFlagPack {
 
     fun initialize(context: ModuleContext) {
         this.context = context
-        registration = context.registerPlayerResourcePack("nation-flags") { _ -> buildAssets() }
+        registration = context.registerSharedResourcePack("nation-flags", ::buildAssets)
     }
 
     fun flagModelId(id: UUID): String = "aechronis:flag_$id"

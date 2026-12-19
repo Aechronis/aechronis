@@ -58,7 +58,7 @@ object Music {
                 """"$name":{"sounds":[{"name":"$SOUND_NAMESPACE:music/$name","stream":true}]}"""
             }
         assets["assets/$SOUND_NAMESPACE/sounds.json"] = sounds.toByteArray()
-        packRegistration = context.registerPlayerResourcePack("music") { _ -> assets }
+        packRegistration = context.registerSharedResourcePack("music") { assets }
     }
 
     fun shutdown() {

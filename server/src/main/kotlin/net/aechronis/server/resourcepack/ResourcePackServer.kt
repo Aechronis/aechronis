@@ -23,9 +23,11 @@ import java.util.UUID
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlin.concurrent.withLock
 
 class ResourcePackServer private constructor(
     private val server: HttpServer,
@@ -156,6 +158,7 @@ class ResourcePackServer private constructor(
     @Synchronized
     fun registerPlayerResourcePack(
         id: String,
+        shared: Boolean = false,
         provider: (Player) -> Map<String, ByteArray>?,
     ): AutoCloseable {
         check(!closed) { "Resource-pack server is closed" }
@@ -165,7 +168,8 @@ class ResourcePackServer private constructor(
         ensureDisconnectListener()
         // A reloaded module adopts its predecessor's stack position and installed layers,
         // so content that rebuilds identically is never pushed to clients again.
-        val registration = PlayerPackProvider(id, provider, held?.packs ?: hashMapOf())
+        val registration =
+            PlayerPackProvider(id, provider, held?.packs ?: hashMapOf(), shared).also { it.sharedPack = held?.sharedPack }
         playerProviders[id] = registration
         return AutoCloseable { unregisterPlayerProvider(registration) }
     }
@@ -244,6 +248,7 @@ class ResourcePackServer private constructor(
                 packRevision to playerProviders.values.toList()
             }
         val prepared = mutableListOf<Pair<PlayerPackProvider, ResourcePackArchive?>>()
+        val sharedBuilt = hashMapOf<PlayerPackProvider, ServedResourcePack?>()
         val adopted = mutableSetOf<ResourcePackArchive>()
         try {
             for (provider in providers) {
@@ -252,6 +257,13 @@ class ResourcePackServer private constructor(
                         if (closed || playerRequests[player.uuid] !== request || !player.isOnline) return
                         provider.callback
                     } ?: continue
+                if (provider.shared) {
+                    sharedBuilt[provider] =
+                        runCatching { callback(player)?.let { sharedPack(provider, it) } }
+                            .onFailure { println("[ResourcePack] shared provider '${provider.id}' failed: ${it.message}") }
+                            .getOrNull()
+                    continue
+                }
                 val archive =
                     runCatching { callback(player)?.let(ResourcePackArchive::create) }
                         .onFailure { println("[ResourcePack] player provider '${provider.id}' failed: ${it.message}") }
@@ -276,6 +288,17 @@ class ResourcePackServer private constructor(
                 val built = prepared.toMap()
                 for (provider in playerProviders.values) {
                     val previous = provider.packs[player.uuid]
+                    if (provider.callback != null && provider in sharedBuilt) {
+                        // A newer shared build may have landed since this worker's; send the current one.
+                        val pack = sharedBuilt[provider]?.let { provider.sharedPack }
+                        if (pack == null) provider.packs.remove(player.uuid) else provider.packs[player.uuid] = pack
+                        if (previous != null && previous !== pack) {
+                            if (pack == null) removed += previous.uuid
+                            releaseShared(provider, previous)
+                        }
+                        pack?.let { overlays += resourcePackInfo(it, player.playerConnection.serverAddress) }
+                        continue
+                    }
                     if (provider.callback == null || provider !in built) {
                         // Held across a module reload or registered after this build: keep the client's layer.
                         previous?.let { overlays += resourcePackInfo(it, player.playerConnection.serverAddress) }
@@ -340,7 +363,48 @@ class ResourcePackServer private constructor(
     private fun releasePlayer(uuid: UUID) {
         playerRequests.remove(uuid)
         playerBasePacks.remove(uuid)
-        for (provider in playerProviders.values) provider.packs.remove(uuid)?.retire()
+        for (provider in playerProviders.values) {
+            val pack = provider.packs.remove(uuid) ?: continue
+            if (provider.shared) releaseShared(provider, pack) else pack.retire()
+        }
+    }
+
+    /**
+     * Builds a shared provider's archive once per distinct content. Returning the same map
+     * instance as the last build reuses the archive without zipping or hashing again.
+     */
+    private fun sharedPack(
+        provider: PlayerPackProvider,
+        files: Map<String, ByteArray>,
+    ): ServedResourcePack? =
+        provider.sharedBuild.withLock {
+            synchronized(this) { provider.sharedPack?.takeIf { provider.sharedSource === files }?.let { return it } }
+            val archive = ResourcePackArchive.create(files)
+            synchronized(this) {
+                val current = provider.sharedPack
+                if (playerProviders[provider.id] !== provider) {
+                    archive.close()
+                    return current
+                }
+                provider.sharedSource = files
+                if (current?.archive?.hash == archive.hash) {
+                    archive.close()
+                    return current
+                }
+                val uuid = UUID.nameUUIDFromBytes("aechronis:shared-resource-pack:${provider.id}".toByteArray(StandardCharsets.UTF_8))
+                ServedResourcePack("shared-${provider.id}", uuid, archive).also {
+                    provider.sharedPack = it
+                    current?.let { old -> releaseShared(provider, old) }
+                }
+            }
+        }
+
+    /** A replaced shared archive stays served until no player's stack still points at it. */
+    private fun releaseShared(
+        provider: PlayerPackProvider,
+        pack: ServedResourcePack,
+    ) {
+        if (pack !== provider.sharedPack && provider.packs.values.none { it === pack }) pack.retire()
     }
 
     @Synchronized
@@ -357,6 +421,7 @@ class ResourcePackServer private constructor(
         }
         provider.packs.values.forEach(ServedResourcePack::retire)
         provider.packs.clear()
+        provider.sharedPack?.retire()
         if (playerProviders.isEmpty()) playerRequests.clear()
     }
 
@@ -500,7 +565,13 @@ class ResourcePackServer private constructor(
         val id: String,
         var callback: ((Player) -> Map<String, ByteArray>?)?,
         val packs: MutableMap<UUID, ServedResourcePack> = hashMapOf(),
-    )
+        val shared: Boolean = false,
+    ) {
+        /** Shared providers only: one archive served to every player, rebuilt when content changes. */
+        var sharedPack: ServedResourcePack? = null
+        var sharedSource: Map<String, ByteArray>? = null
+        val sharedBuild = ReentrantLock()
+    }
 
     private class PlayerPackRequest(
         val includeBase: Boolean,

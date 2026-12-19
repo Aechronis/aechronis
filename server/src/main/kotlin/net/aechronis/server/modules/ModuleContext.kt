@@ -130,6 +130,21 @@ class ModuleContext(
             }
     }
 
+    /**
+     * Content identical for every player: one archive and URL for all of them. The archive is
+     * rebuilt only when [provider] returns a different map instance, so cache the map.
+     */
+    fun registerSharedResourcePack(
+        id: String,
+        provider: () -> Map<String, ByteArray>?,
+    ): AutoCloseable {
+        val scope = ModuleRuntime.captureScope()
+        return checkNotNull(resourcePackServer) { "Resource-pack server is unavailable" }
+            .registerPlayerResourcePack(id, shared = true) { _ ->
+                if (scope == null) provider() else scope.dispatchCallback(null) { provider() }
+            }
+    }
+
     /** Queue only the player's overlay layers after their skin becomes available or changes. */
     fun refreshPlayerResourcePacks(player: Player) {
         resourcePackServer?.refreshPlayerResourcePacks(player)

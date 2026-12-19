@@ -6,6 +6,7 @@ import net.minestom.server.entity.PlayerSkin
 import net.minestom.server.event.player.AsyncPlayerPreLoginEvent
 import net.minestom.server.event.player.PlayerDisconnectEvent
 import net.minestom.server.event.player.PlayerSpawnEvent
+import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.UUID
@@ -17,6 +18,8 @@ object GunHandSkins {
     const val HAND_TEXTURE = "assets/aechronis/textures/item/hands.png"
 
     @Volatile private var template: ByteArray? = null
+
+    @Volatile private var decoded: Pair<ByteArray, BufferedImage>? = null
     private const val RETRY_MILLIS = 30_000L
     private val packMetadata =
         """{"pack":{"description":"§6§lAechronis\n§7Gun hands","min_format":[75,0],"max_format":[97,1]}}"""
@@ -132,15 +135,11 @@ object GunHandSkins {
 
     internal fun personalize(
         template: ByteArray,
-        skin: java.awt.image.BufferedImage,
+        skin: BufferedImage,
         slim: Boolean,
         sleeves: Int = 12,
     ): ByteArray {
-        val atlas = checkNotNull(ImageIO.read(ByteArrayInputStream(template))) { "Missing gun animation atlas" }
-        require(
-            atlas.width == 1024 && atlas.height >= 512 && atlas.height.countOneBits() == 1,
-        ) { "Unexpected gun animation atlas dimensions" }
-        require(atlas.getRGB(256, 0) == 0xff534b49.toInt()) { "Gun animation atlas has no skin layout marker" }
+        val atlas = decodedAtlas(template)
         require(skin.width == 64 && skin.height == 64) { "Gun hand skin must be normalized to 64x64" }
         val pixels = skin.getRGB(0, 0, 64, 64, null, 0, 64)
         // Skin Customization settings also apply to the replacement first-person sleeves.
@@ -159,9 +158,25 @@ object GunHandSkins {
         }
     }
 
+    // Every player's hands start from the same atlas, so it is decoded once per template and
+    // each build paints into a copy of its pixels.
+    private fun decodedAtlas(template: ByteArray): BufferedImage {
+        val atlas =
+            decoded?.takeIf { it.first === template }?.second
+                ?: checkNotNull(ImageIO.read(ByteArrayInputStream(template))) { "Missing gun animation atlas" }.also { atlas ->
+                    require(
+                        atlas.width == 1024 && atlas.height >= 512 && atlas.height.countOneBits() == 1,
+                    ) { "Unexpected gun animation atlas dimensions" }
+                    require(atlas.getRGB(256, 0) == 0xff534b49.toInt()) { "Gun animation atlas has no skin layout marker" }
+                    decoded = template to atlas
+                }
+        return BufferedImage(atlas.colorModel, atlas.copyData(null), atlas.isAlphaPremultiplied, null)
+    }
+
     fun shutdown() {
         context = null
         template = null
+        decoded = null
         registration?.close()
         registration = null
         requests.clear()
