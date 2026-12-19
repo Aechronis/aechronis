@@ -466,7 +466,7 @@ class ViaPlayerConnection internal constructor(
     ): ByteArray {
         // allocateTrimmedPacket copies every packet into a fresh Arena.ofAuto segment that only a GC frees;
         // at our packet rate that filled MaxDirectMemorySize every few minutes and forced System.gc() stalls.
-        // The pooled buffers have a fixed size, so the rare packet that doesn't fit still takes that path.
+        // Packets bigger than a pooled buffer (most chunk data) go to a heap array instead.
         val pooled =
             PacketVanilla.PACKET_POOL.use { buffer ->
                 buffer.clear()
@@ -480,9 +480,22 @@ class ViaPlayerConnection internal constructor(
                 }
             }
         if (pooled != null) return pooled
-        val framed = PacketWriting.allocateTrimmedPacket(state, packet, 0)
-        framed.read(NetworkBuffer.VAR_INT)
-        return framed.read(NetworkBuffer.RAW_BYTES)
+        val limit = ServerFlag.MAX_PACKET_SIZE
+        // Room for the length prefix around a packet right at the limit.
+        val cap = limit + 16
+        var size = minOf(maxOf(ServerFlag.POOLED_BUFFER_SIZE * 4, 64 * 1024), cap)
+        while (true) {
+            val buffer = NetworkBuffer.wrap(ByteArray(size), 0, 0, MinecraftServer.getRegistries())
+            try {
+                PacketWriting.writeFramedPacket(buffer, state, packet, 0)
+                val length = buffer.read(NetworkBuffer.VAR_INT)
+                check(length <= limit) { "${packet.javaClass.simpleName} is $length bytes, over the $limit byte packet limit" }
+                return buffer.read(NetworkBuffer.RAW_BYTES)
+            } catch (error: IndexOutOfBoundsException) {
+                if (size >= cap) throw error
+                size = minOf(size * 2, cap)
+            }
+        }
     }
 
     private fun write(
