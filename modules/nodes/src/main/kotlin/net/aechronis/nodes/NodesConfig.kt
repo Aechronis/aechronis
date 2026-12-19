@@ -175,7 +175,8 @@ data class NodesConfig(
 
     // multiplier for chunk attacks
     val chunkAttackFromWastelandMultiplier: Double = 2.0, // territory next to wilderness
-    val chunkAttackHomeMultiplier: Double = 2.0, // in home territory
+    val chunkAttackHomeMultiplier: Double = 1.0, // in home territory
+    val chunkAttackHomeTierBonusScale: Double = 3.0, // scales the tier capture bonus in home territory
 
     // number of chunks a player can attack at same time
     val maxPlayerChunkAttacks: Int = 1,

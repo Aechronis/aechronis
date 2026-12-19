@@ -324,11 +324,16 @@ internal class WarAttackRules(private val state: FlagWarState) {
         // town specific claim time modifiers
         val terrTown = territory.town
         if (terrTown !== null) {
-            if (territory.id == terrTown.home) {
+            val isHome = territory.id == terrTown.home
+            if (isHome) {
                 attackTime *= Nodes.config.chunkAttackHomeMultiplier
             }
             attackTime *= if (terrTown.uuid == attackingTown.uuid || Town.areAllied(terrTown, attackingTown)) {
                 territory.defenderTimeMultiplier
+            } else if (isHome && territory.attackerTimeMultiplier > 1.0) {
+                // home tier bonus grows faster than elsewhere: 3x scale turns +10s per tier into +30s;
+                // penalties below 1 (wasteland) are left unscaled so the time can never go negative
+                1 + (territory.attackerTimeMultiplier - 1) * Nodes.config.chunkAttackHomeTierBonusScale
             } else {
                 territory.attackerTimeMultiplier
             }

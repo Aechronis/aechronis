@@ -78,7 +78,7 @@ class ANewMilleniumModule : AechronisModule {
                     defaultRespawnPoint = context.spawnPoint,
                     chunkAttackTime = 120_000,
                     chunkAttackFromWastelandMultiplier = 1.25,
-                    chunkAttackHomeMultiplier = 1.25,
+                    chunkAttackHomeMultiplier = 1.0,
                     globalResources =
                         TerritoryResources(
                             ores =
