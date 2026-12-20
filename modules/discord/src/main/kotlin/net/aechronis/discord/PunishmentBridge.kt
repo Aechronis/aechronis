@@ -1,7 +1,9 @@
 package net.aechronis.discord
 
 import dev.kord.common.Color
+import dev.kord.common.entity.AuditLogEvent
 import dev.kord.common.entity.ButtonStyle
+import dev.kord.common.entity.DiscordAuditLogEntry
 import dev.kord.common.entity.Snowflake
 import dev.kord.common.entity.TextInputStyle
 import dev.kord.core.Kord
@@ -12,6 +14,8 @@ import dev.kord.core.behavior.edit
 import dev.kord.core.behavior.interaction.modal
 import dev.kord.core.behavior.interaction.respondEphemeral
 import dev.kord.core.behavior.interaction.response.respond
+import dev.kord.core.event.guild.BanAddEvent
+import dev.kord.core.event.guild.BanRemoveEvent
 import dev.kord.core.event.interaction.ButtonInteractionCreateEvent
 import dev.kord.core.event.interaction.ModalSubmitInteractionCreateEvent
 import dev.kord.core.on
@@ -24,6 +28,7 @@ import dev.kord.rest.request.RestRequestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -56,6 +61,8 @@ internal class PunishmentBridge(
     private val adminRole: Snowflake?,
     /** Whether the Minecraft account has the LuckPerms node, loading it if offline. */
     private val allowed: suspend (UUID, String) -> Boolean,
+    /** Only bans in this server are mirrored; any server when null. */
+    private val guild: Snowflake? = null,
 ) : AutoCloseable {
     private val usernames = ConcurrentHashMap<String, String>()
     private val lookup: (UUID) -> DiscordInfo? = { uuid -> links.discord(uuid)?.let { DiscordInfo(it, username(it)) } }
@@ -67,6 +74,9 @@ internal class PunishmentBridge(
     private val syncing = Mutex()
     private val handlers = mutableListOf<Job>()
 
+    /** Ban and unban events are handled in arrival order, so a quick ban then unban can't finish backwards. */
+    private val banning = Mutex()
+
     init {
         Punishments.discordLookup = lookup
         if (channel != null) {
@@ -75,6 +85,14 @@ internal class PunishmentBridge(
         }
         handlers += kord.on<ButtonInteractionCreateEvent>(scope = scope) { onButton(this) }
         handlers += kord.on<ModalSubmitInteractionCreateEvent>(scope = scope) { onModal(this) }
+        handlers +=
+            kord.on<BanAddEvent>(
+                scope = scope,
+            ) { guarded("ban") { banning.withLock { onBan(this.guildId, user.id, user.username, true) } } }
+        handlers +=
+            kord.on<BanRemoveEvent>(
+                scope = scope,
+            ) { guarded("unban") { banning.withLock { onBan(this.guildId, user.id, user.username, false) } } }
     }
 
     /** Blocking; called from the website's request threads, never the tick thread. */
@@ -113,6 +131,70 @@ internal class PunishmentBridge(
                 }
             Punishments.rememberDiscordMessage(offence, message.id.value.toLong())
         }
+
+    /**
+     * Mirrors a Discord server ban or unban (Carlbot's included). A linked player gets a record in the log, shown on
+     * the bans site, with no effect in game; anyone else gets a plain notice.
+     */
+    private suspend fun onBan(
+        guildId: Snowflake,
+        target: Snowflake,
+        targetName: String,
+        banned: Boolean,
+    ) {
+        if (guild != null && guild != guildId) return
+        val action = if (banned) AuditLogEvent.MemberBanAdd else AuditLogEvent.MemberBanRemove
+        // The audit entry can land a moment after the gateway event.
+        var entry: DiscordAuditLogEntry? = null
+        repeat(3) {
+            if (entry == null) {
+                delay(1_000)
+                // Without View Audit Log the ban is still mirrored, with the fallback staff and reason.
+                entry =
+                    runCatching {
+                        kord.rest.auditLog
+                            .getAuditLogs(guildId) {
+                                this.action = action
+                                limit = 10
+                            }.auditLogEntries
+                            .firstOrNull { it.targetId == target }
+                    }.getOrNull()
+            }
+        }
+        val actor = entry?.userId?.let { runCatching { kord.getUser(it) }.getOrNull() }
+        // Carlbot is the audit actor; it writes the moderator into the reason, e.g. "Banned by Mod | spamming".
+        val raw =
+            entry
+                ?.reason
+                ?.value
+                .orEmpty()
+                .trim()
+        val named = BY_STAFF.matchEntire(raw)
+        val staffName = (named?.groupValues?.get(1) ?: actor?.username ?: "Discord").take(32)
+        val reason = (named?.groupValues?.get(2) ?: raw).ifBlank { if (banned) "No reason given" else "Unbanned on Discord" }
+        val staff = Staff(actor?.takeIf { !it.isBot }?.let { links.player(it.id.toString()) }, staffName)
+        val uuid = links.player(target.toString())
+        val records =
+            when {
+                uuid == null -> null
+                banned -> Punishments.discordBan(uuid, reason, staff)
+                else -> Punishments.discordUnban(uuid, staff, reason).takeIf { it.isNotEmpty() }
+            }
+        // The record listener posts for linked players; everyone else, or a ban already recorded, gets a notice.
+        if (!records.isNullOrEmpty() || channel == null) return
+        post(
+            Notice(
+                if (banned) "Discord ban" else "Discord unban",
+                listOf(
+                    "Discord" to "<@$target> ($targetName)",
+                    "Staff" to staffName,
+                    "Reason" to reason,
+                    "When" to "<t:${System.currentTimeMillis() / 1000}:f>",
+                ),
+                if (banned) 1 else -1,
+            ),
+        )
+    }
 
     private suspend fun post(notice: Notice) {
         val log = channel ?: return
@@ -315,5 +397,6 @@ internal class PunishmentBridge(
         const val ADD_EVIDENCE = "punish-add-evidence:"
         val ACTIONS = setOf(REMOVE, EARLY, DONE, ADD_EVIDENCE)
         val OWN_LINE = setOf("Staff", "Reason")
+        val BY_STAFF = Regex("(?is)(?:banned|unbanned|ban|unban)\\s+by\\s+([^|:\\n]{1,64}?)\\s*[|:\\-]\\s*(.*)")
     }
 }

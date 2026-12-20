@@ -89,7 +89,7 @@ internal object DiscordBot {
                     ?.takeIf {
                         it.startsWith("https://discord.com/api/webhooks/")
                     }?.let { PasteLog(it, http, scope) }
-            punishments = PunishmentBridge(links, client, scope, punishmentLog, adminRole, nodes::allowed)
+            punishments = PunishmentBridge(links, client, scope, punishmentLog, adminRole, nodes::allowed, guildId)
             val slots = Semaphore(8)
             // /schemupload lives in whichever server holds its channel, which may be a separate staff server.
             val schemGuild =
@@ -507,7 +507,7 @@ internal object DiscordBot {
             val commandScope = guildId?.let { "in guild $it" } ?: "globally"
             println("[Discord] Registered ${names.size} slash commands, including /link, $commandScope")
             if (schems != null && schemGuild != guildId) println("[Discord] /schemupload registered in guild $schemGuild")
-            client.login { intents = Intents(Intent.Guilds) }
+            client.login { intents = Intents(Intent.Guilds, Intent.GuildModeration) }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {

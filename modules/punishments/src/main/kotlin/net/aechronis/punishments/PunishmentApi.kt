@@ -128,7 +128,14 @@ internal object PunishmentApi {
 
     private fun recent(limit: Int) =
         buildJsonObject {
-            put("records", JsonArray(Punishments.repository.recent(limit.coerceIn(1, 200)).map(::record)))
+            put(
+                "records",
+                JsonArray(
+                    Punishments.repository
+                        .recent(limit.coerceIn(1, 200))
+                        .map(::record),
+                ),
+            )
         }
 
     private fun player(query: String): JsonObject? {
@@ -159,6 +166,9 @@ internal object PunishmentApi {
             put("history", JsonArray(history.map(::record)))
         }
     }
+
+    /** Discord server bans are staff-log only; the public site never shows them. */
+    private fun public(record: Record) = record.type != Type.DISCORD_BAN
 
     private fun record(record: Record): JsonElement =
         buildJsonObject {

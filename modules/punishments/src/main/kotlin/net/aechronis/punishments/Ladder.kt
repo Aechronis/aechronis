@@ -11,6 +11,9 @@ enum class Type(
     ITERATION_BAN("Iteration ban"),
     IP_BAN("IP ban"),
     BLACKLIST("Blacklist"),
+
+    /** A ban from the Discord server, recorded for a linked player. Never blocks the game. */
+    DISCORD_BAN("Discord ban"),
     ;
 
     val blocksLogin: Boolean

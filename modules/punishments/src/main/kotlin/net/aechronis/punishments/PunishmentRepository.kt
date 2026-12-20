@@ -423,8 +423,15 @@ class PunishmentRepository(
             ).firstOrNull()
         }
 
+    /** The newest public records; Discord server bans are staff-log only. */
     fun recent(limit: Int): List<Record> =
-        connect { query(it, "SELECT * FROM punishments ORDER BY created_at DESC, id DESC LIMIT ?", limit) }
+        connect {
+            query(
+                it,
+                "SELECT * FROM punishments WHERE type <> '${Type.DISCORD_BAN.name}' ORDER BY created_at DESC, id DESC LIMIT ?",
+                limit,
+            )
+        }
 
     fun blacklisted(): List<Record> =
         connect { connection ->

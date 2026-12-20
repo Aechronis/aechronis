@@ -307,6 +307,32 @@ object Punishments {
         return apply(target, listOf(Action(Type.IP_BAN)), null, PunishOptions(reason = reason, silent = true), staff, null)
     }
 
+    /** Records a Discord server ban of the linked player [uuid], with no strike and no in-game effect. Null if unknown or already recorded. Blocking. */
+    @Synchronized
+    fun discordBan(
+        uuid: UUID,
+        reason: String,
+        staff: Staff,
+    ): List<Record>? {
+        val target = repository.findPlayer(uuid.toString()) ?: return null
+        if (repository.active(uuid).any { it.type == Type.DISCORD_BAN }) return null
+        return apply(target, listOf(Action(Type.DISCORD_BAN)), null, PunishOptions(reason = reason, silent = true), staff, null)
+    }
+
+    /** Lifts the Discord ban records of [uuid] after the server unbanned them. Blocking. */
+    @Synchronized
+    fun discordUnban(
+        uuid: UUID,
+        staff: Staff,
+        reason: String,
+    ): List<Record> =
+        repository
+            .active(uuid)
+            .filter { it.type == Type.DISCORD_BAN }
+            .map { it.offence }
+            .distinct()
+            .flatMap { lift(it, staff, reason) }
+
     /** Removes the newest unlifted punishment in [infraction], if any, and one strike. Blocking. */
     internal fun removeStrike(
         target: KnownPlayer,
@@ -442,7 +468,7 @@ object Punishments {
             Type.BAN -> action.duration?.let { "banned for ${formatDuration(it)}" } ?: "permanently banned"
             Type.ITERATION_BAN -> "banned for the iteration"
             Type.BLACKLIST -> "blacklisted"
-            Type.IP_BAN -> null
+            Type.IP_BAN, Type.DISCORD_BAN -> null
         }
 
     private fun notice(
