@@ -4,10 +4,12 @@ import net.aechronis.nodes.Message
 import net.aechronis.nodes.Nodes
 import net.aechronis.nodes.commands.arguments.ArgumentResourceNode
 import net.aechronis.nodes.commands.arguments.ArgumentTerritory
+import net.aechronis.nodes.commands.arguments.ArgumentTown
 import net.aechronis.nodes.objects.Coord
 import net.aechronis.nodes.objects.NodesCommand
 import net.aechronis.nodes.objects.Territory
 import net.aechronis.nodes.objects.TerritoryChunk
+import net.aechronis.nodes.objects.Town
 import net.aechronis.nodes.utils.ChatColor
 import net.aechronis.nodes.war.FlagWar
 import net.minestom.server.MinecraftServer
@@ -45,11 +47,13 @@ class NodesAdminTerritoryCommand : NodesCommand("territory", "nodes.admin") {
             Message.print(sender, "${ChatColor.BOLD}[Nodes] Admin territory management:")
             Message.print(sender, "/nda territory reasorce <remove|add> <territory-id> <reasorce-node>${ChatColor.WHITE}: Add or remove a territory's resource")
             Message.print(sender, "/nda territory releasechunk [chunkX] [chunkZ]${ChatColor.WHITE}: Releases chunk from capture")
+            Message.print(sender, "/nda territory capturechunk <town> [chunkX] [chunkZ]${ChatColor.WHITE}: Captures chunk under <town>")
             Message.print(sender, "Run a command with no args to see usage.")
         }
 
         addSubcommand(NodesAdminReasorceCommand())
         addSubcommand(NodesAdminReleaseChunkCommand())
+        addSubcommand(NodesAdminCaptureChunkCommand())
     }
 }
 
@@ -138,6 +142,58 @@ class NodesAdminReleaseChunkCommand : NodesCommand("releasechunk", "nodes.admin"
         }
         FlagWar.requestMinimapRefresh()
         Message.print(player, "Released chunk (${coord.x}, ${coord.z}) from capture")
+    }
+}
+
+class NodesAdminCaptureChunkCommand : NodesCommand("capturechunk", "nodes.admin") {
+    init {
+        setSenderDefaultExecutor { sender, _ ->
+            Message.print(sender, "Usage: /nda territory capturechunk <town> [chunkX] [chunkZ]${ChatColor.WHITE}: Captures chunk under <town>")
+        }
+
+        val townArg = ArgumentTown.create("town")
+        val chunkXArg = ArgumentType.Integer("chunkX")
+        val chunkZArg = ArgumentType.Integer("chunkZ")
+
+        addSyntax({ player, _, context ->
+            val position = player.position
+            captureChunk(player, context[townArg], Coord.fromBlockCoords(position.blockX(), position.blockZ()))
+        }, townArg)
+
+        addSyntax({ player, _, context ->
+            captureChunk(player, context[townArg], Coord(context[chunkXArg], context[chunkZArg]))
+        }, townArg, chunkXArg, chunkZArg)
+    }
+
+    private fun captureChunk(player: net.minestom.server.entity.Player, town: Town, coord: Coord) {
+        val chunk = TerritoryChunk.fromCoord(coord)
+        if (chunk == null) {
+            Message.error(player, "No territory chunk at (${coord.x}, ${coord.z})")
+            return
+        }
+        if (chunk.coord == chunk.territory.core) {
+            Message.error(player, "Cannot capture core chunk (${coord.x}, ${coord.z})")
+            return
+        }
+
+        val captured = chunk.occupier !== null ||
+            FlagWar.occupiedChunks.contains(coord) ||
+            FlagWar.colonizedChunks.contains(coord)
+        if (captured) {
+            Message.error(player, "Chunk (${coord.x}, ${coord.z}) is already captured")
+            return
+        }
+
+        synchronized(Nodes.occupationPersistenceLock) {
+            FlagWar.chunkToAttacker[coord]?.cancel()
+            chunk.attacker = null
+            chunk.occupier = town
+            FlagWar.occupiedChunks.add(coord)
+            FlagWar.colonizedChunks.remove(coord)
+            FlagWar.needsSave = true
+        }
+        FlagWar.requestMinimapRefresh()
+        Message.print(player, "Captured chunk (${coord.x}, ${coord.z}) under \"${town.name}\"")
     }
 }
 
