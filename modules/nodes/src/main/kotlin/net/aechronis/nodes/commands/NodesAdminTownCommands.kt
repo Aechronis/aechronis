@@ -1,6 +1,7 @@
 package net.aechronis.nodes.commands
 
 import net.aechronis.nodes.Message
+import net.aechronis.nodes.Nodes
 import net.aechronis.nodes.colonization.AiTownConfig
 import net.aechronis.nodes.commands.arguments.ArgumentResident
 import net.aechronis.nodes.commands.arguments.ArgumentResidentArray
@@ -9,9 +10,12 @@ import net.aechronis.nodes.commands.arguments.ArgumentTerritory
 import net.aechronis.nodes.commands.arguments.ArgumentTerritoryArray
 import net.aechronis.nodes.commands.arguments.ArgumentTown
 import net.aechronis.nodes.commands.arguments.ArgumentTownArray
+import net.aechronis.nodes.objects.Coord
 import net.aechronis.nodes.objects.NodesCommand
+import net.aechronis.nodes.objects.TerritoryChunk
 import net.aechronis.nodes.objects.Town
 import net.aechronis.nodes.utils.ChatColor
+import net.aechronis.nodes.war.FlagWar
 import net.aechronis.nodes.war.Warzone
 import net.minestom.server.command.builder.arguments.ArgumentType
 
@@ -24,7 +28,9 @@ class NodesAdminTownCommand : NodesCommand("town", "nodes.admin") {
             Message.print(sender, "/nda town merge <townA> <townB>${ChatColor.WHITE}: Move all Town B territories into Town A and delete Town B")
             Message.print(sender, "/nda town move <townA> <townB>${ChatColor.WHITE}: Move Town B's residents into Town A")
             Message.print(sender, "/nda town transferplayer <townA> <townB> <player-names>${ChatColor.WHITE}: Transfer players from Town B to Town A")
-            Message.print(sender, "/nda town pacatransfer <townA> <townB> <territory-ids>${ChatColor.WHITE}: Transfer territories from Town B to Town A, freeing them in the process")
+            Message.print(sender, "/nda town transferterritory <townA> <townB> <territory-ids>${ChatColor.WHITE}: Transfer territories from Town B to Town A, freeing them in the process")
+            Message.print(sender, "/nda town releasechunk [chunkX] [chunkZ]${ChatColor.WHITE}: Releases chunk from capture")
+            Message.print(sender, "/nda town capturechunk <town> [chunkX] [chunkZ]${ChatColor.WHITE}: Captures chunk under <town>")
             Message.print(sender, "/nda town lives <town-name> <number>${ChatColor.WHITE}: Set a town's remaining lives")
             Message.print(sender, "/nodesadmin town rename${ChatColor.WHITE}: Rename a town")
             Message.print(sender, "/nodesadmin town addplayer${ChatColor.WHITE}: Add players to town")
@@ -51,7 +57,9 @@ class NodesAdminTownCommand : NodesCommand("town", "nodes.admin") {
         addSubcommand(NodesAdminTownMergeCommand())
         addSubcommand(NodesAdminTownMoveCommand())
         addSubcommand(NodesAdminTownTransferPlayerCommand())
-        addSubcommand(NodesAdminTownPacatransferCommand())
+        addSubcommand(NodesAdminTownTransferterritoryCommand())
+        addSubcommand(NodesAdminReleaseChunkCommand())
+        addSubcommand(NodesAdminCaptureChunkCommand())
         addSubcommand(NodesAdminTownLivesCommand())
         addSubcommand(NodesAdminTownRenameCommand())
         addSubcommand(NodesAdminTownAddPlayerCommand())
@@ -205,10 +213,10 @@ class NodesAdminTownTransferPlayerCommand : NodesCommand("transferplayer", "node
     }
 }
 
-class NodesAdminTownPacatransferCommand : NodesCommand("pacatransfer", "nodes.admin") {
+class NodesAdminTownTransferterritoryCommand : NodesCommand("transferterritory", "nodes.admin") {
     init {
         setSenderDefaultExecutor { sender, _ ->
-            Message.print(sender, "Usage: /nda town pacatransfer <townA> <townB> <territory-ids>${ChatColor.WHITE}: Transfer territories from Town B to Town A, freeing them in the process")
+            Message.print(sender, "Usage: /nda town transferterritory <townA> <townB> <territory-ids>${ChatColor.WHITE}: Transfer territories from Town B to Town A, freeing them in the process")
         }
 
         val destinationArg = ArgumentTown.create("townA")
@@ -259,6 +267,109 @@ class NodesAdminTownPacatransferCommand : NodesCommand("pacatransfer", "nodes.ad
 
             Message.print(sender, "Transferred $transferred territories from ${source.name} to ${destination.name}")
         }, destinationArg, sourceArg, territoriesArg)
+    }
+}
+
+class NodesAdminReleaseChunkCommand : NodesCommand("releasechunk", "nodes.admin") {
+    init {
+        setSenderDefaultExecutor { sender, _ ->
+            Message.print(sender, "Usage: /nda town releasechunk [chunkX] [chunkZ]${ChatColor.WHITE}: Releases chunk from capture")
+        }
+
+        val chunkXArg = ArgumentType.Integer("chunkX")
+        val chunkZArg = ArgumentType.Integer("chunkZ")
+
+        addSyntax({ player, _, context ->
+            val position = player.position
+            releaseChunk(player, Coord.fromBlockCoords(position.blockX(), position.blockZ()))
+        })
+
+        addSyntax({ player, _, context ->
+            releaseChunk(player, Coord(context[chunkXArg], context[chunkZArg]))
+        }, chunkXArg, chunkZArg)
+    }
+
+    private fun releaseChunk(player: net.minestom.server.entity.Player, coord: Coord) {
+        val chunk = TerritoryChunk.fromCoord(coord)
+        if (chunk == null) {
+            Message.error(player, "No territory chunk at (${coord.x}, ${coord.z})")
+            return
+        }
+        if (chunk.coord == chunk.territory.core) {
+            Message.error(player, "Cannot release core chunk (${coord.x}, ${coord.z})")
+            return
+        }
+
+        val captured = chunk.occupier !== null ||
+            FlagWar.occupiedChunks.contains(coord) ||
+            FlagWar.colonizedChunks.contains(coord)
+        if (!captured) {
+            Message.error(player, "Chunk (${coord.x}, ${coord.z}) is not captured")
+            return
+        }
+
+        synchronized(Nodes.occupationPersistenceLock) {
+            FlagWar.chunkToAttacker[coord]?.cancel()
+            chunk.attacker = null
+            chunk.occupier = null
+            FlagWar.occupiedChunks.remove(coord)
+            FlagWar.colonizedChunks.remove(coord)
+            FlagWar.needsSave = true
+        }
+        FlagWar.requestMinimapRefresh()
+        Message.print(player, "Released chunk (${coord.x}, ${coord.z}) from capture")
+    }
+}
+
+class NodesAdminCaptureChunkCommand : NodesCommand("capturechunk", "nodes.admin") {
+    init {
+        setSenderDefaultExecutor { sender, _ ->
+            Message.print(sender, "Usage: /nda town capturechunk <town> [chunkX] [chunkZ]${ChatColor.WHITE}: Captures chunk under <town>")
+        }
+
+        val townArg = ArgumentTown.create("town-name")
+        val chunkXArg = ArgumentType.Integer("chunkX")
+        val chunkZArg = ArgumentType.Integer("chunkZ")
+
+        addSyntax({ player, _, context ->
+            val position = player.position
+            captureChunk(player, context[townArg], Coord.fromBlockCoords(position.blockX(), position.blockZ()))
+        }, townArg)
+
+        addSyntax({ player, _, context ->
+            captureChunk(player, context[townArg], Coord(context[chunkXArg], context[chunkZArg]))
+        }, townArg, chunkXArg, chunkZArg)
+    }
+
+    private fun captureChunk(player: net.minestom.server.entity.Player, town: Town, coord: Coord) {
+        val chunk = TerritoryChunk.fromCoord(coord)
+        if (chunk == null) {
+            Message.error(player, "No territory chunk at (${coord.x}, ${coord.z})")
+            return
+        }
+        if (chunk.coord == chunk.territory.core) {
+            Message.error(player, "Cannot capture core chunk (${coord.x}, ${coord.z})")
+            return
+        }
+
+        val captured = chunk.occupier !== null ||
+            FlagWar.occupiedChunks.contains(coord) ||
+            FlagWar.colonizedChunks.contains(coord)
+        if (captured) {
+            Message.error(player, "Chunk (${coord.x}, ${coord.z}) is already captured")
+            return
+        }
+
+        synchronized(Nodes.occupationPersistenceLock) {
+            FlagWar.chunkToAttacker[coord]?.cancel()
+            chunk.attacker = null
+            chunk.occupier = town
+            FlagWar.occupiedChunks.add(coord)
+            FlagWar.colonizedChunks.remove(coord)
+            FlagWar.needsSave = true
+        }
+        FlagWar.requestMinimapRefresh()
+        Message.print(player, "Captured chunk (${coord.x}, ${coord.z}) under \"${town.name}\"")
     }
 }
 
