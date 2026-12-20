@@ -117,12 +117,11 @@ object Guard {
         actor: Player? = null,
         deny: () -> Unit,
     ) {
+        if (policy.allows(registry.find(x, y, z), flag)) return
+        // Bypass needs a permission lookup, so only pay for it when the action would be denied.
         if (actor?.let(::isBypassing) == true) return
-        val zone = registry.find(x, y, z)
-        if (!policy.allows(zone, flag)) {
-            deny()
-            actor?.let { config.onDenied(it, flag) }
-        }
+        deny()
+        actor?.let { config.onDenied(it, flag) }
     }
 
     private fun handleExplosion(event: ExplosionBlockDamageEvent) {

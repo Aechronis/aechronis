@@ -19,9 +19,6 @@ object NodesPlayerMoveListener {
         val player = event.player
         TownFly.disableDuringWar(player)
         val resident = Resident.fromPlayer(player) ?: return
-        resident.minimap?.let { minimap ->
-            minimap.updateWaypointDisplayTransforms(event.newPosition)
-        }
 
         // abort if did not change blocks
         val fromX = player.position.blockX()
@@ -58,9 +55,6 @@ object NodesPlayerMoveListener {
         val player = event.entity as? Player ?: return
         TownFly.disableDuringWar(player)
         val resident = Resident.fromPlayer(player) ?: return
-        resident.minimap?.let { minimap ->
-            minimap.updateWaypointDisplayTransforms(event.newPosition)
-        }
 
         // abort if did not change blocks
         val fromX = player.position.blockX()

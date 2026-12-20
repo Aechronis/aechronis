@@ -5,7 +5,6 @@ import net.aechronis.server.modules.ModuleAsync
 import net.aechronis.server.modules.ModuleScheduler
 import net.kyori.adventure.text.Component
 import net.minestom.server.MinecraftServer
-import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.Entity
 import net.minestom.server.entity.EntityType
@@ -225,11 +224,6 @@ class Minimap(
     fun renderCurrent(force: Boolean = false) {
         val position = player.position
         render(position.blockX(), position.blockZ(), force)
-    }
-
-    override fun updateWaypointDisplayTransforms(position: Pos) {
-        if (destroyed) return
-        waypointDisplays.updateTransforms(position)
     }
 
     override fun updateSettings() {

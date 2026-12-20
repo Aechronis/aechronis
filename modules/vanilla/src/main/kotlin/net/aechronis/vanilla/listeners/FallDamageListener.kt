@@ -48,7 +48,12 @@ object FallDamageListener {
         val to = event.newPosition
         val movement = to.sub(from).asVec()
 
-        if (touchesWater(player, to) || touchesFallResettingBlock(player, to)) {
+        // Nothing to track: not descending and no fall in progress, so neither a reset nor a landing can matter.
+        if (movement.y() >= 0.0 && !fallDistance.containsKey(player.uuid)) return
+        // Head turns repeat the last processed state; only a changed ground flag still needs a landing check.
+        if (to.samePoint(from) && event.isOnGround == player.isOnGround) return
+
+        if (touchesFallResetter(player, to)) {
             reset(player)
             return
         }
@@ -173,45 +178,36 @@ object FallDamageListener {
         return Support(block, blockPosition.blockX(), blockPosition.blockZ())
     }
 
-    private fun touchesWater(
+    private fun isFallResetter(block: Block): Boolean =
+        block.id() == Block.WATER.id() ||
+            block.properties()["waterlogged"] == "true" ||
+            blockIsInTag(block, BlockTags.CLIMBABLE) ||
+            blockIsInTag(block, BlockTags.FALL_DAMAGE_RESETTING)
+
+    private fun touchesFallResetter(
         player: Player,
         position: Pos,
-    ): Boolean =
-        blocksTouching(player, position).any { block ->
-            block.id() == Block.WATER.id() || block.properties()["waterlogged"] == "true"
-        }
+    ): Boolean {
+        val instance = player.instance ?: return false
+        val box = player.boundingBox
+        val epsilon = Point.EPSILON
+        val minX = floor(position.x() + box.minX() + epsilon).toInt()
+        val maxX = floor(position.x() + box.maxX() - epsilon).toInt()
+        val minY = floor(position.y() + box.minY() + epsilon).toInt()
+        val maxY = floor(position.y() + box.maxY() - epsilon).toInt()
+        val minZ = floor(position.z() + box.minZ() + epsilon).toInt()
+        val maxZ = floor(position.z() + box.maxZ() - epsilon).toInt()
 
-    private fun touchesFallResettingBlock(
-        player: Player,
-        position: Pos,
-    ): Boolean =
-        blocksTouching(player, position).any { block ->
-            blockIsInTag(block, BlockTags.CLIMBABLE) || blockIsInTag(block, BlockTags.FALL_DAMAGE_RESETTING)
-        }
-
-    private fun blocksTouching(
-        player: Player,
-        position: Pos,
-    ): Sequence<Block> =
-        sequence {
-            val instance = player.instance ?: return@sequence
-            val box = player.boundingBox
-            val epsilon = Point.EPSILON
-            val minX = floor(position.x() + box.minX() + epsilon).toInt()
-            val maxX = floor(position.x() + box.maxX() - epsilon).toInt()
-            val minY = floor(position.y() + box.minY() + epsilon).toInt()
-            val maxY = floor(position.y() + box.maxY() - epsilon).toInt()
-            val minZ = floor(position.z() + box.minZ() + epsilon).toInt()
-            val maxZ = floor(position.z() + box.maxZ() - epsilon).toInt()
-
-            for (x in minX..maxX) {
-                for (y in minY..maxY) {
-                    for (z in minZ..maxZ) {
-                        instance.getBlock(x, y, z, Block.Getter.Condition.TYPE)?.let { yield(it) }
-                    }
+        for (x in minX..maxX) {
+            for (y in minY..maxY) {
+                for (z in minZ..maxZ) {
+                    val block = instance.getBlock(x, y, z, Block.Getter.Condition.TYPE) ?: continue
+                    if (isFallResetter(block)) return true
                 }
             }
         }
+        return false
+    }
 
     private fun blockIsInTag(
         block: Block,

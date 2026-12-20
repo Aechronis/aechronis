@@ -24,6 +24,10 @@ private const val WAYPOINT_DISPLAY_VIEW_RANGE = 1_000_000f
 private const val WAYPOINT_DISPLAY_SCALE_PER_BLOCK = 0.1
 private const val MIN_WAYPOINT_DISPLAY_DISTANCE = 0.1
 private const val WAYPOINT_DISPLAY_RENDER_DISTANCE_MARGIN = 2.0
+
+// Small moves wait for the next refresh; labels are far or scale with distance, so the lag is not visible.
+private const val WAYPOINT_DISPLAY_MIN_MOVE_SQUARED = 0.5 * 0.5
+private const val WAYPOINT_DISPLAY_REFRESH_TICKS = 5
 private const val WAYPOINT_DISPLAY_BACKGROUND_COLOR = 0x66000000
 private const val TEXT_DISPLAY_SHADOW_AND_SEE_THROUGH_FLAGS: Byte = 0x03
 private const val FULL_BRIGHT = 0x00F000F0
@@ -59,6 +63,7 @@ internal class WaypointDisplayManager(
     private val displays = linkedMapOf<WaypointDisplayKey, WaypointDisplay>()
     private var lastViewerEyePosition: Vec? = null
     private var lastRenderDistance = Double.NaN
+    private var lastUpdateTick = 0L
 
     fun refresh() {
         if (!player.isOnline) return
@@ -107,9 +112,15 @@ internal class WaypointDisplayManager(
     fun updateTransforms(viewerPosition: Pos) {
         val eyePosition = viewerPosition.eyePosition()
         val renderDistance = renderDistance()
-        if (eyePosition == lastViewerEyePosition && renderDistance == lastRenderDistance) return
+        val lastEyePosition = lastViewerEyePosition
+        if (lastEyePosition != null && renderDistance == lastRenderDistance) {
+            if (eyePosition == lastEyePosition) return
+            val recent = player.aliveTicks - lastUpdateTick < WAYPOINT_DISPLAY_REFRESH_TICKS
+            if (recent && eyePosition.distanceSquared(lastEyePosition) < WAYPOINT_DISPLAY_MIN_MOVE_SQUARED) return
+        }
         lastViewerEyePosition = eyePosition
         lastRenderDistance = renderDistance
+        lastUpdateTick = player.aliveTicks
         if (!player.isOnline || displays.isEmpty()) return
 
         displays.values.forEach { display ->
