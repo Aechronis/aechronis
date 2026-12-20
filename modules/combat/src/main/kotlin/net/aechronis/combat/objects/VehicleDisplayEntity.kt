@@ -28,6 +28,12 @@ internal class VehicleDisplayEntity(
 
     override fun preventBlockPlacement(): Boolean = !parked && super.preventBlockPlacement()
 
+    // Positioned by teleports, never by velocity: skip Minestom's per-tick physics simulation while it has none.
+    override fun movementTick() {
+        if (hasNoGravity() && velocity.isZero) return
+        super.movementTick()
+    }
+
     override fun updateNewViewer(player: Player) {
         super.updateNewViewer(player)
         val runtime = VehicleRegistry.runtime(vehicleEntity ?: this) ?: return

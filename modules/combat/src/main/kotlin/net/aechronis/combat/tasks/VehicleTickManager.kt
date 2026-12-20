@@ -132,6 +132,26 @@ object VehicleTickManager {
         collisionIndex.clear()
     }
 
+    /** Cheap broad phase on the hull's bounding sphere, so a hull with nobody near builds no shapes. */
+    private fun hasPlayersNear(
+        instance: Instance,
+        radius: Double,
+        vararg positions: Pos,
+    ): Boolean {
+        val bounds =
+            VehicleCollisionIndex.Bounds(
+                positions.minOf { it.x } - radius,
+                positions.minOf { it.y } - radius,
+                positions.minOf { it.z } - radius,
+                positions.maxOf { it.x } + radius,
+                positions.maxOf { it.y } + radius,
+                positions.maxOf { it.z } + radius,
+            )
+        var near = false
+        collisionIndex.forEachCandidate(instance, bounds) { near = true }
+        return near
+    }
+
     private fun findPlayerSupports(vehicles: List<VehicleRuntime>): Map<Player, PlayerSupport> {
         val supports = HashMap<Player, PlayerSupport>()
         for (runtime in vehicles) {
@@ -140,6 +160,7 @@ object VehicleTickManager {
             if (entity.isRemoved) continue
             val current = VehiclePose(entity.position, runtime.vehicle.hitboxRoll(entity), instance)
             val previous = previousVehiclePoses[entity]?.takeIf { it.instance === instance } ?: current
+            if (!hasPlayersNear(instance, runtime.vehicle.collisionHitbox.radius + MAX_CARRY_HEIGHT, previous.position)) continue
             // Check the hull before it moved, including when it travels past the player in one tick.
             val shape = runtime.vehicle.collisionHitbox.at(previous.position, previous.roll)
             val bounds = VehicleCollisionIndex.sweptBounds(listOf(shape)) ?: continue
@@ -241,6 +262,7 @@ object VehicleTickManager {
         val instance = entity.instance ?: return
         val position = entity.position
         val previousPosition = previousPose?.position
+        if (!hasPlayersNear(instance, vehicle.collisionHitbox.radius, position, previousPosition ?: position)) return
         val movement =
             if (previousPosition == null) {
                 Vec.ZERO

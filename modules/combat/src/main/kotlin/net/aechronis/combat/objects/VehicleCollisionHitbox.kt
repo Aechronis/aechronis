@@ -144,6 +144,13 @@ internal class VehicleCollisionHitbox(
     private val parts = ArrayList<Part>()
     private var instance: Instance? = null
 
+    /** Hull pose the parts were last placed for; a parked hull skips the shape and part moves. */
+    private var placedPosition: Pos? = null
+    private var placedRoll = 0f
+
+    /** Whether the last viewer refresh had nearby players, so parts may still have viewers to hide. */
+    private var hadCandidates = false
+
     fun update() {
         val body = owner.entity
         val targetInstance = body.instance
@@ -151,8 +158,17 @@ internal class VehicleCollisionHitbox(
             remove()
             return
         }
-        val shape = owner.vehicle.collisionHitbox.at(body.position, owner.vehicle.hitboxRoll(body))
-        if (instance !== targetInstance || parts.any { it.carrier.isRemoved || it.shulker.isRemoved }) {
+        val position = body.position
+        val roll = owner.vehicle.hitboxRoll(body)
+        val respawn = instance !== targetInstance || parts.any { it.carrier.isRemoved || it.shulker.isRemoved }
+        if (!respawn && position == placedPosition && roll == placedRoll) {
+            refreshViewers()
+            return
+        }
+        val shape = owner.vehicle.collisionHitbox.at(position, roll)
+        placedPosition = position
+        placedRoll = roll
+        if (respawn) {
             remove()
             instance = targetInstance
             try {
@@ -204,6 +220,9 @@ internal class VehicleCollisionHitbox(
             players.add(player)
             bounds.add(playerBounds)
         }
+        // With nobody near now or last time, no part has a viewer to show or hide.
+        if (players.isEmpty() && !hadCandidates) return
+        hadCandidates = players.isNotEmpty()
         val candidates = Candidates(players.toTypedArray(), bounds.toTypedArray())
         parts.forEach { it.refreshViewers(candidates) }
     }
@@ -212,6 +231,8 @@ internal class VehicleCollisionHitbox(
         val removed = parts.toList()
         parts.clear()
         instance = null
+        placedPosition = null
+        hadCandidates = false
         removed.forEach { it.remove() }
     }
 
@@ -276,6 +297,12 @@ internal class VehicleCollisionEntity(
     }
 
     override fun preventBlockPlacement(): Boolean = !parked && super.preventBlockPlacement()
+
+    // Positioned by teleports, never by velocity: skip Minestom's per-tick physics simulation while it has none.
+    override fun movementTick() {
+        if (hasNoGravity() && velocity.isZero) return
+        super.movementTick()
+    }
 
     fun updateHitboxVisibility(player: Player) {
         player.sendPacket(

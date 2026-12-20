@@ -23,9 +23,10 @@ internal class VehicleCollisionIndex {
     private var query = 0L
 
     fun rebuild(players: Collection<Player>) {
-        for (instanceBuckets in buckets.values) {
-            for (bucket in instanceBuckets.values) bucket.clear()
-        }
+        // Start fresh so finished instances (duel maps) and empty cells are not kept alive.
+        buckets.clear()
+        // Only vehicle collision queries the index; skip the per-player work when none exist.
+        if (VehicleRegistry.all().isEmpty()) return
 
         for (player in players) {
             val instance = player.instance ?: continue
