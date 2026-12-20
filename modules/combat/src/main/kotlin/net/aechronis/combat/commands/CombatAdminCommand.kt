@@ -45,11 +45,12 @@ class CombatAdminCommand : Command("combatadmin", "combat.admin", "ca") {
 class CombatAdminGiveCommand : Command("give", "combat.admin") {
     init {
         setSenderDefaultExecutor { sender, _ ->
-            Message.print(sender, "Usage: /combatadmin give <item-name> [player-name]")
+            Message.print(sender, "Usage: /combatadmin give <item-name> [player-name] [amount]")
         }
 
         val itemArg = ArgumentItem.create("item-name")
         val playerArg = ArgumentEntity("player-name").onlyPlayers(true).singleEntity(true)
+        val amountArg = ArgumentType.Integer("amount").min(1).max(64)
 
         addSyntax({ player: Player, context -> giveItem(player, context[itemArg]) }, itemArg)
 
@@ -62,15 +63,36 @@ class CombatAdminGiveCommand : Command("give", "combat.admin") {
             giveItem(target, context[itemArg])
             Message.print(sender, "Gave ${context[itemArg].name} to ${target.username}")
         }, itemArg, playerArg)
+
+        addSyntax({ player: Player, context ->
+            giveItem(player, context[itemArg], context[amountArg])
+        }, itemArg, amountArg)
+
+        addSenderSyntax({ sender, context ->
+            val target =
+                context[playerArg].findFirstPlayer(sender) ?: run {
+                    Message.error(sender, "Player not found")
+                    return@addSenderSyntax
+                }
+            val amount = context[amountArg]
+            giveItem(target, context[itemArg], amount)
+            Message.print(sender, "Gave ${amount}x ${context[itemArg].name} to ${target.username}")
+        }, itemArg, playerArg, amountArg)
     }
 }
 
 private fun giveItem(
     player: Player,
     item: Item,
+    amount: Int = 1,
 ) {
-    val stack = item.toItemStack()
-    if (!player.inventory.addItemStack(stack)) player.dropItem(stack)
+    val base = item.toItemStack()
+    repeat(amount) {
+        val single = base.withAmount(1)
+        if (!player.inventory.addItemStack(single)) {
+            player.dropItem(single)
+        }
+    }
 }
 
 class CombatAdminExplosionCommand : Command("explosion", "combat.admin") {
