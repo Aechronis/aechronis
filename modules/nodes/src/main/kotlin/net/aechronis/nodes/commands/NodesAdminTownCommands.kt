@@ -23,6 +23,7 @@ class NodesAdminTownCommand : NodesCommand("town", "nodes.admin") {
             Message.print(sender, "/nodesadmin town delete${ChatColor.WHITE}: Delete existing town")
             Message.print(sender, "/nda town merge <townA> <townB>${ChatColor.WHITE}: Move all Town B territories into Town A and delete Town B")
             Message.print(sender, "/nda town move <townA> <townB>${ChatColor.WHITE}: Move Town B's residents into Town A")
+            Message.print(sender, "/nda town transferplayer <townA> <townB> <player-names>${ChatColor.WHITE}: Transfer players from Town B to Town A")
             Message.print(sender, "/nda town pacatransfer <townA> <townB> <territory-ids>${ChatColor.WHITE}: Transfer territories from Town B to Town A, freeing them in the process")
             Message.print(sender, "/nda town lives <town-name> <number>${ChatColor.WHITE}: Set a town's remaining lives")
             Message.print(sender, "/nodesadmin town rename${ChatColor.WHITE}: Rename a town")
@@ -49,6 +50,7 @@ class NodesAdminTownCommand : NodesCommand("town", "nodes.admin") {
         addSubcommand(NodesAdminTownDeleteCommand())
         addSubcommand(NodesAdminTownMergeCommand())
         addSubcommand(NodesAdminTownMoveCommand())
+        addSubcommand(NodesAdminTownTransferPlayerCommand())
         addSubcommand(NodesAdminTownPacatransferCommand())
         addSubcommand(NodesAdminTownLivesCommand())
         addSubcommand(NodesAdminTownRenameCommand())
@@ -162,6 +164,44 @@ class NodesAdminTownMoveCommand : NodesCommand("move", "nodes.admin") {
             val moved = Town.moveResidents(destination, source)
             Message.print(sender, "Moved $moved residents from ${source.name} to ${destination.name} as regular residents")
         }, destinationArg, sourceArg)
+    }
+}
+
+class NodesAdminTownTransferPlayerCommand : NodesCommand("transferplayer", "nodes.admin") {
+    init {
+        setSenderDefaultExecutor { sender, _ ->
+            Message.print(sender, "Usage: /nda town transferplayer <townA> <townB> <player-names>${ChatColor.WHITE}: Transfers players from Town B to Town A")
+        }
+
+        val destinationArg = ArgumentTown.create("townA")
+        val sourceArg = ArgumentTown.create("townB")
+        val playersArg = ArgumentResidentArray.create("player-names")
+
+        addSenderSyntax({ sender, context ->
+            val destination = context[destinationArg]
+            val source = context[sourceArg]
+            val players = context[playersArg]
+
+            if (destination === source) {
+                Message.error(sender, "Town A and Town B must be different towns")
+                return@addSenderSyntax
+            }
+
+            val invalidPlayers = players.filter { it.town !== source }
+            if (invalidPlayers.isNotEmpty()) {
+                Message.error(sender, "Players must be members of ${source.name}: ${invalidPlayers.joinToString(", ") { it.name }}")
+                return@addSenderSyntax
+            }
+
+            for (resident in players) {
+                Town.removeResident(source, resident)
+                if (!Town.addResident(destination, resident, bypassTestTownSelection = true, bypassJoinRestrictions = true)) {
+                    Message.error(sender, "Failed to transfer \"${resident.name}\" to town \"${destination.name}\"")
+                    return@addSenderSyntax
+                }
+                Message.print(sender, "Transferred \"${resident.name}\" from town \"${source.name}\" to \"${destination.name}\"")
+            }
+        }, destinationArg, sourceArg, playersArg)
     }
 }
 
