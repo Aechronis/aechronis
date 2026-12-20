@@ -46,7 +46,7 @@ private fun printNodesAdminHelp(sender: CommandSender) {
     Message.print(sender, "/nodesadmin building${ChatColor.WHITE}: Manage buildings (see \"/nodesadmin building\")")
     Message.print(sender, "/nda trains${ChatColor.WHITE}: Manage train stations")
     Message.print(sender, "/nda teleport <territory-id>${ChatColor.WHITE}: Teleport to a territory's core chunk")
-    Message.print(sender, "/nda territory reasorce <remove|add> <territory-id> <reasorce-node>${ChatColor.WHITE}: Add or remove a territory resource node")
+    Message.print(sender, "/nodesadmin territory${ChatColor.WHITE}: Manage territories (see \"/nodesadmin territory\")")
     Message.print(sender, "/nodesadmin save${ChatColor.WHITE}: Force save world")
     Message.print(sender, "/nodesadmin load${ChatColor.WHITE}: Force load world")
     Message.print(sender, "/nodesadmin runincome${ChatColor.WHITE}: Runs income for all towns")
