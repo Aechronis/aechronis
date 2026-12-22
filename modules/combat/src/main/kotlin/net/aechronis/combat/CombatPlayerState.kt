@@ -1,6 +1,7 @@
 package net.aechronis.combat
 
 import net.aechronis.combat.objects.Throwable
+import net.kyori.adventure.text.Component
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.entity.Player
 import net.minestom.server.timer.Task
@@ -30,6 +31,10 @@ internal class CombatPlayerState {
     var lastMainHandType: String? = null
     var fallDistance = 0.0
     var respawnProtectionExpiresAt: Long? = null
+
+    /** Who set this player on fire with Fire Aspect, and with what, while they are still burning. */
+    var igniter: Player? = null
+    var igniterWeapon: Component? = null
 
     fun cancelAimingReset() {
         val task = aimingResetTask

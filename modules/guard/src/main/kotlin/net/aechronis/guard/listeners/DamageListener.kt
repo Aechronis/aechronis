@@ -33,7 +33,7 @@ object DamageListener {
         when (Combat.damageKind(event.damage)) {
             CombatDamageKind.EXPLOSION -> FlagName.EXPLOSION
             CombatDamageKind.VEHICLE -> FlagName.OTHER_DAMAGE
-            CombatDamageKind.PROJECTILE, CombatDamageKind.MELEE -> FlagName.DAMAGE
+            CombatDamageKind.PROJECTILE, CombatDamageKind.MELEE, CombatDamageKind.FIRE -> FlagName.DAMAGE
             null ->
                 when (event.damage.type) {
                     DamageType.EXPLOSION, DamageType.PLAYER_EXPLOSION -> FlagName.EXPLOSION

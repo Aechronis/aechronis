@@ -5,6 +5,7 @@ import net.aechronis.combat.commands.HatsCommand
 import net.aechronis.combat.listeners.AimingListener
 import net.aechronis.combat.listeners.AmmoInventoryListener
 import net.aechronis.combat.listeners.ArmorProtectionListener
+import net.aechronis.combat.listeners.BurnListener
 import net.aechronis.combat.listeners.CooldownResetListener
 import net.aechronis.combat.listeners.FallDistanceListener
 import net.aechronis.combat.listeners.FireListener
@@ -38,6 +39,7 @@ import net.aechronis.combat.tasks.PlayerPositionManager
 import net.aechronis.combat.tasks.ProjectileTickManager
 import net.aechronis.combat.tasks.VehicleTickManager
 import net.aechronis.combat.utils.CombatDamageKind
+import net.aechronis.combat.utils.Enchants
 import net.aechronis.combat.utils.GunAnimation
 import net.aechronis.combat.utils.LagCompensation
 import net.aechronis.combat.utils.MeleeHit
@@ -253,6 +255,8 @@ object Combat {
                 CombatTags.init()
                 PlayerDisconnectListener.init()
                 CooldownResetListener.init()
+                // before armor protection: a re-dealt burn tick must only be reduced once
+                BurnListener.init()
                 ArmorProtectionListener.init()
                 RespawnProtectionListener.init()
                 MannequinDamageListener.init()
@@ -326,6 +330,7 @@ object Combat {
         Hitbox.viewingHitboxes.clear()
         Item.registeredItems.clear()
         Hat.registeredHats.clear()
+        Enchants.clearHooks()
         config = CombatConfig()
 
         if (failures.isNotEmpty()) {

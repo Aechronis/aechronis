@@ -21,6 +21,7 @@ open class ArmorPiece(
     itemModel: String = "${Tags.NAMESPACE}:$name",
     val slot: EquipmentSlot,
     val protection: Float,
+    enchants: EnchantLevels = emptyMap(),
     val assetId: String? = "${Tags.NAMESPACE}:$name",
     material: Material = Material.WARPED_FUNGUS_ON_A_STICK,
 ) : Item(
@@ -29,6 +30,7 @@ open class ArmorPiece(
         itemLore,
         itemModel,
         material,
+        enchants,
     ) {
     private val armorSlotGroup =
         when (slot) {

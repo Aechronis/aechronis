@@ -120,7 +120,12 @@ object PlayerDeathListener {
         weapon: Component,
         damageKind: CombatDamageKind,
     ): Component {
-        val key = if (damageKind == CombatDamageKind.PROJECTILE) "death.attack.arrow.item" else "death.attack.player.item"
+        val key =
+            when (damageKind) {
+                CombatDamageKind.PROJECTILE -> "death.attack.arrow.item"
+                CombatDamageKind.FIRE -> "death.attack.onFire.item"
+                else -> "death.attack.player.item"
+            }
         return Component.translatable(key, victim, killer, weapon)
     }
 

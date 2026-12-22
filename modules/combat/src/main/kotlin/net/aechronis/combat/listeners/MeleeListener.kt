@@ -5,6 +5,7 @@ import net.aechronis.combat.objects.Item
 import net.aechronis.combat.objects.Melee
 import net.aechronis.combat.objects.VehicleRegistry
 import net.aechronis.combat.utils.CombatDamageKind
+import net.aechronis.combat.utils.Enchants
 import net.aechronis.combat.utils.MeleeHit
 import net.aechronis.combat.utils.isPartialHit
 import net.aechronis.combat.utils.withCombatAttribution
@@ -23,6 +24,7 @@ import net.minestom.server.event.entity.EntityAttackEvent
 import net.minestom.server.event.entity.EntityDamageEvent
 import net.minestom.server.event.player.PlayerHandAnimationEvent
 import net.minestom.server.event.player.PlayerTickEvent
+import net.minestom.server.item.enchant.Enchantment
 import net.minestom.server.network.packet.server.play.EntityAnimationPacket
 import net.minestom.server.network.packet.server.play.EntityVelocityPacket
 import net.minestom.server.particle.Particle
@@ -39,7 +41,6 @@ object MeleeListener {
     private const val SPRINT_KNOCKBACK = 0.5
     private const val SWEEP_KNOCKBACK = 0.4
     private const val SWEEP_RANGE = 3.0
-    private const val SWEEP_DAMAGE = 1.0f
 
     private fun onEntityAttack(event: EntityAttackEvent) {
         val attacker = event.entity as? Player ?: return
@@ -82,6 +83,10 @@ object MeleeListener {
                 melee.sweepable &&
                 isSlowEnoughToSweep(attacker)
 
+        // after the multipliers: like vanilla, a critical hit does not scale the enchantment's damage
+        val weapon = attacker.itemInMainHand
+        damage += Enchants.sharpnessBonus(Enchants.level(weapon, Enchantment.SHARPNESS)) * cooldownProgress
+
         // apply damage and set invincibility frames
         val damageSource =
             Damage(DamageType.PLAYER_ATTACK, attacker, attacker, null, damage.toFloat())
@@ -94,7 +99,9 @@ object MeleeListener {
         }
 
         // apply knockback
-        applyKnockback(attacker, target, hit, melee.knockback, if (isSprintAttack) SPRINT_KNOCKBACK else 0.0)
+        val enchantKnockback = Enchants.level(weapon, Enchantment.KNOCKBACK) * Combat.config.enchants.knockbackPerLevel
+        applyKnockback(attacker, target, hit, melee.knockback, enchantKnockback + if (isSprintAttack) SPRINT_KNOCKBACK else 0.0)
+        Enchants.onMeleeHit(attacker, target, weapon, damage.toFloat())
 
         // stop sprinting after sprint attack
         if (isSprintAttack) {
@@ -102,8 +109,11 @@ object MeleeListener {
         }
 
         if (isSweeping) {
-            performSweepingAttack(attacker, target, currentTime)
+            performSweepingAttack(attacker, target, melee, currentTime)
         }
+
+        // after the sweep: thorns can kill the attacker, which drops the weapon
+        Enchants.thorns(attacker, target)
 
         // attack sounds
         if (isCritical) {
@@ -188,6 +198,7 @@ object MeleeListener {
     private fun performSweepingAttack(
         attacker: Player,
         primaryTarget: LivingEntity,
+        melee: Melee,
         currentTime: Long,
     ) {
         // sweeping particles and sound
@@ -213,19 +224,30 @@ object MeleeListener {
                         entity.position.y + entity.boundingBox.height() > targetPos.y - 0.25
                 }
 
+        val weapon = attacker.itemInMainHand
+        val sweepDamage =
+            (
+                Enchants.sweepDamage(melee.damage, Enchants.level(weapon, Enchantment.SWEEPING_EDGE)) +
+                    Enchants.sharpnessBonus(Enchants.level(weapon, Enchantment.SHARPNESS))
+            ).toFloat()
+
+        val swept = mutableListOf<LivingEntity>()
         nearbyEntities?.forEach { entity ->
             val livingEntity = entity as LivingEntity
 
-            // vanilla sweep damage is a flat 1 without Sweeping Edge
             val damageSource =
-                Damage(DamageType.PLAYER_ATTACK, attacker, attacker, null, SWEEP_DAMAGE)
+                Damage(DamageType.PLAYER_ATTACK, attacker, attacker, null, sweepDamage)
                     .withCombatAttribution(CombatDamageKind.MELEE, meleeWeaponName(attacker))
             val hit = Combat.applyMeleeDamage(livingEntity, damageSource, currentTime)
             if (hit == MeleeHit.NONE) return@forEach
 
             // apply sweeping knockback
             applyKnockback(attacker, livingEntity, hit, SWEEP_KNOCKBACK, SWEEP_KNOCKBACK, facingFirst = true)
+            Enchants.onMeleeHit(attacker, livingEntity, weapon, sweepDamage)
+            swept += livingEntity
         }
+        // last: thorns can kill the attacker, which drops the weapon
+        swept.forEach { Enchants.thorns(attacker, it) }
     }
 
     private fun meleeWeaponName(attacker: Player) = (Item.getFromItemStack(attacker.itemInMainHand) as? Melee)?.itemName

@@ -15,6 +15,7 @@ class Melee(
     itemName: Component,
     itemLore: List<Component> = emptyList(),
     itemModel: String = "${Tags.NAMESPACE}:$name",
+    enchants: EnchantLevels = emptyMap(),
     val damage: Double,
     val attackSpeed: Double = 4.0,
     val knockback: Double = 0.4,
@@ -24,6 +25,7 @@ class Melee(
         itemName,
         itemLore,
         itemModel,
+        enchants = enchants,
     ) {
     override fun toItemStack(): ItemStack {
         val modifiers =

@@ -9,6 +9,9 @@ enum class CombatDamageKind {
     MELEE,
     EXPLOSION,
     VEHICLE,
+
+    /** Burning from Fire Aspect, credited to the igniter. */
+    FIRE,
 }
 
 internal enum class MeleeHit {

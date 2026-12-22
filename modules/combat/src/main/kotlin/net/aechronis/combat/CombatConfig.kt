@@ -14,4 +14,24 @@ data class CombatConfig(
             Block.BEDROCK,
             Block.OBSIDIAN,
         ),
+    val enchants: EnchantConfig = EnchantConfig(),
+)
+
+/** Enchantment strength per level. Defaults are vanilla; an iteration overrides what it needs. */
+data class EnchantConfig(
+    /** Sharpness adds `sharpnessPerLevel * level + sharpnessBase` damage. */
+    val sharpnessPerLevel: Double = 0.5,
+    val sharpnessBase: Double = 0.5,
+    val knockbackPerLevel: Double = 0.5,
+    val fireAspectTicksPerLevel: Int = 80,
+    /** Each protection point removes `protectionPerPoint` of the damage, up to `protectionMaxPoints`. Fall damage keeps vanilla values. */
+    val protectionPointsPerLevel: Int = 1,
+    /** Points per level of Fire, Blast and Projectile Protection against their own damage. */
+    val specialProtectionPointsPerLevel: Int = 2,
+    val protectionMaxPoints: Int = 20,
+    val protectionPerPoint: Double = 0.04,
+    val fireProtectionBurnReductionPerLevel: Double = 0.15,
+    val thornsChancePerLevel: Double = 0.15,
+    val thornsMinDamage: Float = 1f,
+    val thornsMaxDamage: Float = 4f,
 )

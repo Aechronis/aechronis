@@ -19,23 +19,30 @@ import net.aechronis.combat.objects.Item
 import net.aechronis.combat.objects.VehicleCollisionEntity
 import net.aechronis.combat.objects.VehicleRegistry
 import net.aechronis.combat.storage.HatCollection
+import net.aechronis.combat.utils.Enchants
 import net.aechronis.combat.utils.Message
 import net.aechronis.utils.Command
+import net.kyori.adventure.key.Key
+import net.minestom.server.MinecraftServer
 import net.minestom.server.command.builder.arguments.ArgumentType
 import net.minestom.server.command.builder.arguments.minecraft.ArgumentEntity
+import net.minestom.server.component.DataComponents
 import net.minestom.server.entity.Player
+import net.minestom.server.item.component.EnchantmentList
 
 class CombatAdminCommand : Command("combatadmin", "combat.admin", "ca") {
     init {
         setSenderDefaultExecutor { sender, _ ->
             Message.print(sender, "[Combat] Admin commands:")
             Message.print(sender, "/combatadmin give: Give yourself various items")
+            Message.print(sender, "/combatadmin enchant: Set an enchantment level on the held item")
             Message.print(sender, "/combatadmin explosion: Make an explosion")
             Message.print(sender, "/combatadmin hitbox: Toggle hitbox visualization")
             Message.print(sender, "/combatadmin hat: Manage player hat collections")
         }
 
         addSubcommand(CombatAdminGiveCommand())
+        addSubcommand(CombatAdminEnchantCommand())
         addSubcommand(CombatAdminExplosionCommand())
         addSubcommand(CombatAdminHitboxCommand())
         addSubcommand(CombatAdminHatCommand())
@@ -62,6 +69,46 @@ class CombatAdminGiveCommand : Command("give", "combat.admin") {
             giveItem(target, context[itemArg])
             Message.print(sender, "Gave ${context[itemArg].name} to ${target.username}")
         }, itemArg, playerArg)
+    }
+}
+
+class CombatAdminEnchantCommand : Command("enchant", "combat.admin") {
+    init {
+        setSenderDefaultExecutor { sender, _ ->
+            Message.print(sender, "Usage: /combatadmin enchant <enchantment> <level> (0 removes)")
+        }
+
+        val enchantmentArg = ArgumentType.ResourceLocation("enchantment")
+        val levelArg = ArgumentType.Integer("level").between(0, 255)
+
+        addSyntax({ player: Player, context -> enchant(player, context[enchantmentArg], context[levelArg]) }, enchantmentArg, levelArg)
+    }
+
+    private fun enchant(
+        player: Player,
+        id: Key,
+        level: Int,
+    ) {
+        val enchantment = MinecraftServer.getEnchantmentRegistry().getKey(id)
+        if (enchantment == null) {
+            Message.error(player, "Unknown enchantment: ${id.asString()}")
+            return
+        }
+        val item = player.itemInMainHand
+        if (item.isAir) {
+            Message.error(player, "Hold the item to enchant")
+            return
+        }
+        // removing is always allowed; adding must do something
+        val inert = if (level == 0) null else Enchants.inertReason(enchantment, item)
+        if (inert != null) {
+            Message.error(player, "Not applied, ${id.asString()} would do nothing: $inert")
+            return
+        }
+        val current = item.get(DataComponents.ENCHANTMENTS, EnchantmentList.EMPTY)
+        val updated = if (level == 0) current.remove(enchantment) else current.with(enchantment, level)
+        player.itemInMainHand = item.with(DataComponents.ENCHANTMENTS, updated)
+        Message.print(player, "Set ${id.asString()} to level $level on the held item")
     }
 }
 
