@@ -42,6 +42,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -62,6 +63,7 @@ internal object DiscordBot {
         adminRole: Snowflake? = null,
         schems: SchemUpload? = null,
         imageReview: Snowflake? = null,
+        rankRoles: RankRoles? = null,
     ) {
         // Explicitly own the engine, including when Kord fails during construction.
         val engine = OkHttp.create()
@@ -507,6 +509,7 @@ internal object DiscordBot {
             val commandScope = guildId?.let { "in guild $it" } ?: "globally"
             println("[Discord] Registered ${names.size} slash commands, including /link, $commandScope")
             if (schems != null && schemGuild != guildId) println("[Discord] /schemupload registered in guild $schemGuild")
+            rankRoles?.let { scope.launch { it.run(client) } }
             client.login { intents = Intents(Intent.Guilds, Intent.GuildModeration) }
         } catch (error: CancellationException) {
             throw error

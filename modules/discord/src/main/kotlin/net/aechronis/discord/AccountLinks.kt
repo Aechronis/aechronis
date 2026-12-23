@@ -34,6 +34,9 @@ internal class AccountLinks(
     private val pending = mutableMapOf<String, Pending>()
 
     @Synchronized
+    fun accounts(): Set<String> = links.keys.toSet()
+
+    @Synchronized
     fun player(discordId: String): UUID? = links[discordId]?.uuid
 
     @Synchronized

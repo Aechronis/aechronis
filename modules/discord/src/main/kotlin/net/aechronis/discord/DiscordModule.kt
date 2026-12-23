@@ -99,7 +99,21 @@ class DiscordModule : AechronisModule {
                 ?.takeIf { it > 0u }
                 ?.let { SchemUpload(Snowflake(it)) }
         if (schems == null) println("[Discord] /schemupload disabled: set DISCORD_SCHEM_UPLOAD_CHANNEL_ID")
-        scope.launch { DiscordBot.run(token, guildId, scope, links, commands, pastes, punishmentLog, adminRole, schems, staffChannel) }
+        // Roles for purchased ranks, e.g. supporter=123,supporter-plus=456,vip=789,legend=1011.
+        val rankValue = System.getenv("DISCORD_RANK_ROLES")?.trim().orEmpty()
+        val parsed = rankValue.takeIf { it.isNotEmpty() }?.let(RankRoles::parse)
+        val rankRoles =
+            if (guildId != null &&
+                parsed != null
+            ) {
+                RankRoles(links, guildId, parsed, Path.of("discord", "rank-roles.txt"))
+            } else {
+                null
+            }
+        if (rankRoles == null) println("[Discord] Rank roles disabled: set DISCORD_GUILD_ID and DISCORD_RANK_ROLES=group=roleId,...")
+        scope.launch {
+            DiscordBot.run(token, guildId, scope, links, commands, pastes, punishmentLog, adminRole, schems, staffChannel, rankRoles)
+        }
     }
 
     override fun prepareForShutdown(context: ModuleContext) = stop()
