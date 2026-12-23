@@ -26,8 +26,8 @@
 * A Player shall not groom or engage in sexual interaction with minors, shall not engage in predatory behaviour or sexual harassment, and shall not disclose or threaten to disclose private information that could identify or endanger any person. A violation of this Section results in blacklisting.
 
 ### 2.4 Minecraft EULA and real-money trading
-* A Player shall comply with the Minecraft End User License Agreement.
-* In-game items, currency, services and accounts shall not be exchanged for real-world money or its equivalent.
+* (a) A Player shall comply with the Minecraft End User License Agreement.
+* (b) In-game items, currency, services and accounts shall not be exchanged for real-world money or its equivalent.
 
 ### 2.5 Tickets
 * (a) A Player shall open one ticket per issue and include supporting evidence.
@@ -50,14 +50,14 @@
 * A Player shall not play on another account or IP address in order to circumvent a ban.
 
 ### 3.3 Permitted software
-* The following are permitted:
-  * (a) the default Lunar and Feather clients;
-  * (b) utility mods approved by Staff, such as Error Utils;
-  * (c) minimaps and world maps, provided that entity radar, cave mode and every other function prohibited by Section 3.4 is disabled;
-  * (d) Replay Mod and client-side health indicators;
-  * (e) Litematica and Schematica for building, including downloading schematics of the Player's own builds, provided that easy-place and printer functions are not used for PvP or for placing blocks during war.
-* A Player in doubt as to whether software is permitted shall ask Staff before using it.
-* This Section is subject to Section 3.4. Permitted software shall not be used for any function that Section 3.4 prohibits.
+* (a) The following are permitted:
+  * (i) the default Lunar and Feather clients;
+  * (ii) utility mods approved by Staff, such as Error Utils;
+  * (iii) minimaps and world maps, provided that entity radar, cave mode and every other function prohibited by Section 3.4 is disabled;
+  * (iv) Replay Mod and client-side health indicators;
+  * (v) Litematica and Schematica for building, including downloading schematics of the Player's own builds, provided that easy-place and printer functions are not used for PvP or for placing blocks during war.
+* (b) A Player in doubt as to whether software is permitted shall ask Staff before using it.
+* (c) This Section is subject to Section 3.4. Permitted software shall not be used for any function that Section 3.4 prohibits.
 
 ### 3.4 Prohibited software
 * The following are prohibited:
@@ -69,9 +69,9 @@
 * A Player shall disable every such function before joining the Server, shall not circumvent any measure by which the Server disables one, and shall not knowingly use or pass on information obtained through one. That the Server does not block a function is not permission to use it.
 
 ### 3.5 Screenshares
-* Staff shall request a screenshare only where strong evidence exists, such as an anticheat flag or a reviewed clip, and shall not request routine scans of a Player's computer.
-* A screenshare is limited to scanning, and to the sharing of files and executables. Staff shall never request control of a Player's computer, including through AnyDesk or any equivalent program. A Staff Member who makes such a request acts outside Staff authority, and the Player shall report the request by direct message to an owner or the Staff manager.
-* A Player who refuses or evades a requested screenshare commits a major modification offence.
+* (a) Staff shall request a screenshare only where strong evidence exists, such as an anticheat flag or a reviewed clip, and shall not request routine scans of a Player's computer.
+* (b) A screenshare is limited to scanning, and to the sharing of files and executables. Staff shall never request control of a Player's computer, including through AnyDesk or any equivalent program. A Staff Member who makes such a request acts outside Staff authority, and the Player shall report the request by direct message to an owner or the Staff manager.
+* (c) A Player who refuses or evades a requested screenshare commits a major modification offence.
 
 ## 4. Exploits and Spawn Camping
 
@@ -100,9 +100,9 @@
 The following are mandatory. Staff may remove any build that violates this Article and may impose a penalty.
 
 ### 5.1 Theme and Meme Builds
-* Builds shall fit the theme of the current iteration.
-* A Player shall not construct a Meme Build, including a massive featureless wall, and excessive griefing of structures is treated as a Meme Build.
-* Staff shall remove ("nuke") a Meme Build. A first offence results in a warning; any repeat offence results in a ban. A Meme Build shall receive no tier from Staff during nodesweep.
+* (a) Builds shall fit the theme of the current iteration.
+* (b) A Player shall not construct a Meme Build, including a massive featureless wall, and excessive griefing of structures is treated as a Meme Build.
+* (c) Staff shall remove ("nuke") a Meme Build. A first offence results in a warning; any repeat offence results in a ban. A Meme Build shall receive no tier from Staff during nodesweep.
 
 ### 5.2 Nerdpoles
 * A nerdpole shall not exceed **ten (10) blocks** in height and shall be removed within **twenty-four (24) hours**.
@@ -111,12 +111,12 @@ The following are mandatory. Staff may remove any build that violates this Artic
 * A Player shall not build ice highways or any other system that bypasses the intended movement mechanics of the Server.
 
 ### 5.4 Traps and ambush forts
-* A Player shall not build an instant-kill trap, a passive-damage trap or a teleport-cancelling trap.
-* A Player shall not build an ambush fort ("gank").
+* (a) A Player shall not build an instant-kill trap, a passive-damage trap or a teleport-cancelling trap.
+* (b) A Player shall not build an ambush fort ("gank").
 
 ### 5.5 Entrances
-* A Player shall not block or wall off a town entrance, or a Warzone entrance or exit.
-* During war a town may seal its entrances, and shall unseal them when the war ends. No other building rule is relaxed during war.
+* (a) A Player shall not block or wall off a town entrance, or a Warzone entrance or exit.
+* (b) During war a town may seal its entrances, and shall unseal them when the war ends. No other building rule is relaxed during war.
 
 ### 5.6 Dimensions
 * (a) A trench or dug-out fortification shall not exceed **seven (7) blocks** in width. Airlocks are permitted.
@@ -129,18 +129,22 @@ The following are mandatory. Staff may remove any build that violates this Artic
 * A Player shall not place blocks rapidly in protected territory in order to jump higher or reach positions before the Server removes the blocks.
 
 ### 5.9 Warzone edges
-* Chunk forts and Meme Builds within two (2) chunks of an active Warzone are permitted while the Warzone is active and incur no penalty under Section 5.1. The builder shall remove them within twenty-four (24) hours after the Warzone ends, failing which Staff may remove them.
-* Permanent traps and passive-damage traps remain prohibited.
+* (a) Chunk forts and Meme Builds within two (2) chunks of an active Warzone are permitted while the Warzone is active and incur no penalty under Section 5.1. The builder shall remove them within twenty-four (24) hours after the Warzone ends, failing which Staff may remove them.
+* (b) Permanent traps and passive-damage traps remain prohibited.
 
 ### 5.10 Factories
 * The drop location of an active factory shall be easily and obviously accessible to all Players. A Player shall not place a gate, a fully enclosed wall, a hidden entrance or any similar obstruction at or around that location.
 
+### 5.11 Sky caps
+* A Player shall not build a sky platform, or bridge through open air, in order to reach a capture point ("sky cap"). This prohibition includes bridging across a body of water where a bridge would not be feasible in reality, such as the English Channel or the Strait of Gibraltar.
+
 ## 6. Nations
 
 ### 6.1 Responsibility of leaders
-* A nation shall be formed with genuine intent to participate.
-* Its leaders and officers shall enforce these Rules among its members.
-* A leader shall not abandon or leave the nation.
+* (a) A nation shall be formed with genuine intent to participate.
+* (b) Its leaders and officers shall enforce these Rules among its members.
+* (c) A leader shall not abandon or leave the nation.
+* (d) A town owner may confiscate town items. Items left by a removed member become town property.
 
 ### 6.2 Insiding
 * A Player shall not engage in insiding, wipe storage, or otherwise sabotage the Player's own town or nation. Promoting illegal action within a nation, or taking an illegal nation action, is a major nation offence.
@@ -151,17 +155,22 @@ The following are mandatory. Staff may remove any build that violates this Artic
 ### 6.4 Nation bans
 * A Staff Member who bans another Player from the Staff Member's own nation shall apply the default ban time.
 
-### 6.5 Administration
-* The following describe how nations are administered and impose no obligation on Players:
-  * (a) Staff create, delete and merge towns and nations.
-  * (b) A town owner may confiscate town items. Items left by a removed member become town property.
-  * (c) A refund for loss requires proof of significant loss and is at Staff discretion.
+### 6.5 Town placement
+* (a) The nation leader selects the home node of each town.
+* (b) A town shall not border another nation, except where no viable node exists or for the sake of the real-life capital.
+* (c) At the start of the iteration, each town shall hold at least 20% of the nation's nodes, so that no town consists of a single node. A town's nodes shall be proportional to its placement, meaning the town shall be loosely connected to every node it holds. A nation shall not meet the 20% requirement by, for example, giving a European town one node in Europe and all of its remaining nodes in Africa.
+* (d) Once an iteration has started, nation leaders shall not merge or move towns.
+* (e) A town shall be named with geographical accuracy. A nation shall not, for example, name a town Paris in Calais, or Istanbul in south-eastern Turkey.
+
+### 6.6 Town lives
+* (a) A capital has two lives. Every other town has one life.
+* (b) A town that rallies 0 automatically drops to one life, regardless of how many lives it had before.
+* (c) A nation is responsible for defending a town that has rallied 0. Staff shall not merge such a town after the iteration has started.
 
 ## 7. War and Warzones
 
 ### 7.1 Flags
-* (a) A Flag shall touch natural terrain within **three (3) blocks** of ground level, or connect to a structure built by the defenders.
-* (b) A Player shall not build a sky platform, or bridge through open air, in order to reach a capture point ("sky cap"). This prohibition includes bridging across a body of water where a bridge would not be feasible in reality, such as the English Channel or the Strait of Gibraltar.
+* A Flag shall touch natural terrain within **three (3) blocks** of ground level, or connect to a structure built by the defenders.
 
 ### 7.2 Artillery
 * Artillery, ballistae and tanks shall be placed at ground level, on existing structures or battlements. Sky artillery is prohibited.
@@ -179,9 +188,15 @@ The following are mandatory. Staff may remove any build that violates this Artic
 * All rules governing war apply in a Warzone. Section 5.5 applies to Warzone entrances and exits.
 
 ### 7.7 Operation of war
-* The following describe how war operates and impose no obligation on Players:
-  * (a) Staff declare war and conduct the roleplay announcement. A Player cannot declare war.
-  * (b) A Player may capture only chunks adjacent to land held by the Player's side, and only from nations at war with the Player's nation, except in a skirmish or deathwar.
-  * (c) During war a Player may loot enemy town chests. After war the Server withholds access to those chests. Player corpses may be looted at any time.
-  * (d) A captured town that has no lives remaining joins the conquering nation when the war ends.
-  * (e) A Player cannot leave, split or switch nations, or cede nodes.
+* (a) Staff declare war and conduct the roleplay announcement. A Player cannot declare war.
+* (b) A Player may capture only chunks adjacent to land held by the Player's side, and only from nations at war with the Player's nation, except in a skirmish or deathwar.
+* (c) During war a Player may loot enemy town chests. After war the Server withholds access to those chests. Player corpses may be looted at any time.
+* (d) A town that has lost all of its lives is a dead town. A dead town is not deleted, and its nodes are not transferred to any other town. A nation that captures a dead town keeps it, together with its nodes.
+* (e) A capital with two lives that is captured loses all of its nodes except those that directly border the home node. The conquering nation receives the nodes it loses.
+* (f) When a capital with one life is captured, all of the nation's towns are annexed into the conquering nation. No town is deleted, and no node is removed from or transferred between towns.
+* (g) The income of a captured town goes to the conquering nation.
+* (h) A Player may leave a nation by using /t leave. A twenty-four (24) hour cooldown applies between uses, and Staff cannot override it.
+* (i) A Player cannot split or switch nations, or request that Staff cede or seed nodes to another nation. Annexation through war is not ceding or seeding.
+
+### 7.8 Members of captured towns
+* Where a town other than a capital is captured, the nation leader may request that Staff send all of the town's Players to the capital. The request shall be made more than twenty-four (24) hours before the next war.
