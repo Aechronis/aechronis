@@ -23,6 +23,7 @@ class NodesAdminTownCommand : NodesCommand("town", "nodes.admin") {
             Message.print(sender, "/nodesadmin town delete${ChatColor.WHITE}: Delete existing town")
             Message.print(sender, "/nda town merge <townA> <townB>${ChatColor.WHITE}: Move all Town B territories into Town A and delete Town B")
             Message.print(sender, "/nda town move <townA> <townB>${ChatColor.WHITE}: Move Town B's residents into Town A")
+            Message.print(sender, "/nda town transferterritory <townA> <townB> <territory-ids>${ChatColor.WHITE}: Transfer territories from Town B to Town A, freeing them in the process")
             Message.print(sender, "/nda town lives <town-name> <number>${ChatColor.WHITE}: Set a town's remaining lives")
             Message.print(sender, "/nodesadmin town rename${ChatColor.WHITE}: Rename a town")
             Message.print(sender, "/nodesadmin town addplayer${ChatColor.WHITE}: Add players to town")
@@ -48,6 +49,7 @@ class NodesAdminTownCommand : NodesCommand("town", "nodes.admin") {
         addSubcommand(NodesAdminTownDeleteCommand())
         addSubcommand(NodesAdminTownMergeCommand())
         addSubcommand(NodesAdminTownMoveCommand())
+        addSubcommand(NodesAdminTownTransferterritoryCommand())
         addSubcommand(NodesAdminTownLivesCommand())
         addSubcommand(NodesAdminTownRenameCommand())
         addSubcommand(NodesAdminTownAddPlayerCommand())
@@ -160,6 +162,63 @@ class NodesAdminTownMoveCommand : NodesCommand("move", "nodes.admin") {
             val moved = Town.moveResidents(destination, source)
             Message.print(sender, "Moved $moved residents from ${source.name} to ${destination.name} as regular residents")
         }, destinationArg, sourceArg)
+    }
+}
+
+class NodesAdminTownTransferterritoryCommand : NodesCommand("transferterritory", "nodes.admin") {
+    init {
+        setSenderDefaultExecutor { sender, _ ->
+            Message.print(sender, "Usage: /nda town transferterritory <townA> <townB> <territory-ids>${ChatColor.WHITE}: Transfer territories from Town B to Town A, freeing them in the process")
+        }
+
+        val destinationArg = ArgumentTown.create("townA")
+        val sourceArg = ArgumentTown.create("townB")
+        val territoriesArg = ArgumentTerritoryArray.create("territory-ids")
+
+        addSenderSyntax({ sender, context ->
+            val destination = context[destinationArg]
+            val source = context[sourceArg]
+            val territories = context[territoriesArg]
+
+            if (destination === source) {
+                Message.error(sender, "Town A and Town B must be different towns")
+                return@addSenderSyntax
+            }
+
+            for (territory in territories) {
+                if (territory.town !== source) {
+                    Message.error(sender, "Territory id=${territory.id} does not belong to ${source.name}")
+                    return@addSenderSyntax
+                }
+                if (source.home == territory.id) {
+                    Message.error(sender, "Cannot transfer ${source.name}'s home territory")
+                    return@addSenderSyntax
+                }
+                if (Warzone.isRegistered(territory)) {
+                    Message.error(sender, "Territory id=${territory.id} has a scheduled or running warzone")
+                    return@addSenderSyntax
+                }
+            }
+
+            var transferred = 0
+            for (territory in territories) {
+                Town.release(territory)
+                val removed = Town.unclaim(source, territory)
+                if (removed.isFailure) {
+                    Message.error(sender, removed.exceptionOrNull()?.message ?: "Failed to remove territory id=${territory.id} from ${source.name}")
+                    return@addSenderSyntax
+                }
+
+                val added = Town.addTerritory(destination, territory)
+                if (added.isFailure) {
+                    Message.error(sender, "Removed territory id=${territory.id} from ${source.name}, but could not add it to ${destination.name}: ${added.exceptionOrNull()?.message ?: "unknown error"}")
+                    return@addSenderSyntax
+                }
+                transferred++
+            }
+
+            Message.print(sender, "Transferred $transferred territories from ${source.name} to ${destination.name}")
+        }, destinationArg, sourceArg, territoriesArg)
     }
 }
 
