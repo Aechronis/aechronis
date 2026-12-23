@@ -13,6 +13,7 @@ data class VanillaConfig(
     val signsEnabled: Boolean = true,
     val shelvesEnabled: Boolean = true,
     val itemFramesEnabled: Boolean = true,
+    val armorStandsEnabled: Boolean = true,
     val recipesEnabled: Boolean = true,
     val cropsEnabled: Boolean = true,
     val saplingsEnabled: Boolean = true,

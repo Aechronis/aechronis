@@ -69,7 +69,7 @@ object ItemFrames {
         accessChecker = checker
     }
 
-    private fun hasAccess(
+    internal fun hasAccess(
         player: Player,
         support: BlockVec,
         action: FrameAction,

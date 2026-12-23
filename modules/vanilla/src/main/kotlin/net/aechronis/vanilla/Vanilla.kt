@@ -18,6 +18,7 @@ import net.aechronis.vanilla.listeners.FallDamageListener
 import net.aechronis.vanilla.listeners.GhostBlockListener
 import net.aechronis.vanilla.listeners.PlayerActivityListener
 import net.aechronis.vanilla.listeners.PlayerBreakListener
+import net.aechronis.vanilla.managers.ArmorStands
 import net.aechronis.vanilla.managers.Boats
 import net.aechronis.vanilla.managers.Commands
 import net.aechronis.vanilla.managers.Crops
@@ -71,6 +72,7 @@ object Vanilla {
         if (config.signsEnabled) measure("Signs") { Signs.init() }
         if (config.shelvesEnabled) measure("Shelves") { Shelves.init() }
         if (config.itemFramesEnabled) measure("Item Frames") { ItemFrames.init() }
+        if (config.armorStandsEnabled) measure("Armor Stands") { ArmorStands.init() }
         if (config.recipesEnabled) measure("Recipes") { Recipes.init() }
         if (config.cropsEnabled) measure("Crops") { Crops.init() }
         if (config.saplingsEnabled) measure("Saplings") { Saplings.init() }
@@ -109,6 +111,7 @@ object Vanilla {
         runSaveStages(
             "player data writer" to PlayerData::shutdown,
             "item frames" to ItemFrames::shutdown,
+            "armor stands" to ArmorStands::shutdown,
             "efficiency attributes" to Efficiency::shutdown,
             "crop growth" to { if (config.cropsEnabled) Crops.shutdown() },
             "sapling growth" to { if (config.saplingsEnabled) Saplings.shutdown() },
@@ -128,6 +131,7 @@ object Vanilla {
                 runSaveStages(
                     "player data" to { if (config.playerDataEnabled) playerSave = PlayerData.saveAll() },
                     "storage" to { if (config.storageEnabled) Storage.flushToWorld() },
+                    "armor stands" to ArmorStands::saveCheckpoint,
                 )
             }.exceptionOrNull()
         // Even a failed container capture must not hide a still-running player write from unload.
