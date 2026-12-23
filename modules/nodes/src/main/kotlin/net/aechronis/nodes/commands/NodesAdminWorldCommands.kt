@@ -6,6 +6,7 @@ import net.aechronis.nodes.commands.arguments.ArgumentResourceNode
 import net.aechronis.nodes.commands.arguments.ArgumentTerritory
 import net.aechronis.nodes.objects.NodesCommand
 import net.aechronis.nodes.objects.Territory
+import net.aechronis.nodes.utils.ChatColor
 import net.minestom.server.MinecraftServer
 import net.minestom.server.command.builder.arguments.ArgumentType
 
@@ -35,10 +36,22 @@ class NodesAdminTeleportCommand : NodesCommand("teleport", "nodes.admin") {
     }
 }
 
+class NodesAdminTerritoryCommand : NodesCommand("territory", "nodes.admin") {
+    init {
+        setSenderDefaultExecutor { sender, _ ->
+            Message.print(sender, "${ChatColor.BOLD}[Nodes] Admin territory management:")
+            Message.print(sender, "/nda territory reasorce <remove|add> <territory-id> <reasorce-node>${ChatColor.WHITE}: Add or remove a territory's resource")
+            Message.print(sender, "Run a command with no args to see usage.")
+        }
+
+        addSubcommand(NodesAdminReasorceCommand())
+    }
+}
+
 class NodesAdminReasorceCommand : NodesCommand("reasorce", "nodes.admin") {
     init {
-        setSenderDefaultExecutor { sender, context ->
-            Message.print(sender, "Usage: /nodesadmin reasorce <remove|add> <territory-id> <reasorce-node>")
+        setSenderDefaultExecutor { sender, _ ->
+            Message.print(sender, "Usage: /nodesadmin territory reasorce <remove|add> <territory-id> <reasorce-node>")
         }
 
         val territoryArg = ArgumentTerritory.create("territory-id")
@@ -46,11 +59,11 @@ class NodesAdminReasorceCommand : NodesCommand("reasorce", "nodes.admin") {
         val addArg = ArgumentType.Literal("add")
         val removeArg = ArgumentType.Literal("remove")
 
-        addSyntax({ player, resident, context ->
+        addSyntax({ player, _, context ->
             updateResourceNode(player, context[territoryArg], context[resourceNodeArg], true)
         }, addArg, territoryArg, resourceNodeArg)
 
-        addSyntax({ player, resident, context ->
+        addSyntax({ player, _, context ->
             updateResourceNode(player, context[territoryArg], context[resourceNodeArg], false)
         }, removeArg, territoryArg, resourceNodeArg)
     }
