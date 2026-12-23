@@ -21,6 +21,7 @@ import net.minestom.server.event.player.PlayerMoveEvent
 import net.minestom.server.event.player.PlayerSpawnEvent
 import net.minestom.server.instance.block.Block
 import net.minestom.server.item.ItemStack
+import net.minestom.server.tag.Tag
 
 /**
  * Puts players in adventure mode while they hold a block they cannot place where they stand.
@@ -36,6 +37,12 @@ import net.minestom.server.item.ItemStack
  * and creative and spectator are never touched.
  */
 object AdventureLandListener {
+    // How long after the switch the client may still not know it is in adventure (a round trip, with room for lag).
+    private const val SWITCH_GRACE_MILLIS = 1_000L
+
+    /** When this listener last put the player in adventure (epoch ms). */
+    private val SWITCHED_AT: Tag<Long> = Tag.Transient("adventure-land-switched-at")
+
     private fun update(
         player: Player,
         position: Point,
@@ -60,7 +67,9 @@ object AdventureLandListener {
         val blockPosition = BlockVec(position.blockX(), position.blockY(), position.blockZ())
         val refused = isRefused(player, blockPosition, mainBlock) || isRefused(player, blockPosition, offBlock)
         val wanted = if (refused) GameMode.ADVENTURE else GameMode.SURVIVAL
-        if (mode != wanted) player.gameMode = wanted
+        if (mode == wanted) return
+        if (refused) player.setTag(SWITCHED_AT, System.currentTimeMillis())
+        player.gameMode = wanted
     }
 
     private fun isRefused(
@@ -108,12 +117,15 @@ object AdventureLandListener {
      * Swapping from a gun or ammo to a block and placing in the same tick beats the adventure switch:
      * the client already predicted the block, and Minestom rolls an adventure placement back without a place event,
      * so neither the placement cooldown nor the ghost block guard would run. Record both from the interact event,
-     * which still fires.
+     * which still fires. It fires for every click, though, so once the client knows it is in adventure and predicts
+     * nothing, clicks are ignored: guarding them would only send the player back from an empty spot.
      */
     private fun onBlockInteract(event: PlayerBlockInteractEvent) {
         val player = event.player
         if (player.gameMode != GameMode.ADVENTURE || player.getTag(ADMIN_ADVENTURE) == true) return
         if (player.instance !== Server.instance) return
+        val switchedAt = player.getTag(SWITCHED_AT) ?: return
+        if (System.currentTimeMillis() - switchedAt > SWITCH_GRACE_MILLIS) return
         val block = player.getItemInHand(event.hand).material().block() ?: return
 
         // Right-clicking a chest or door opens it instead of placing, unless sneaking.
