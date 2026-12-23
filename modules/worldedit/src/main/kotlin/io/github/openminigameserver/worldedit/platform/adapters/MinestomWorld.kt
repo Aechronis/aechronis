@@ -25,6 +25,7 @@ import com.sk89q.worldedit.world.block.BaseBlock
 import com.sk89q.worldedit.world.block.BlockState
 import com.sk89q.worldedit.world.block.BlockStateHolder
 import io.github.openminigameserver.worldedit.platform.MinestomBlockRegistry
+import net.aechronis.server.tasks.ChunkUnloader
 import net.kyori.adventure.nbt.CompoundBinaryTag
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
 import net.minestom.server.MinecraftServer
@@ -43,11 +44,11 @@ import net.minestom.server.entity.metadata.villager.AbstractVillagerMeta
 import net.minestom.server.entity.metadata.water.WaterAnimalMeta
 import net.minestom.server.instance.Instance
 import net.minestom.server.instance.InstanceContainer
+import net.minestom.server.instance.block.Block
 import net.minestom.server.item.ItemStack
 import net.minestom.server.item.component.CustomData
 import java.lang.ref.WeakReference
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
 import com.sk89q.worldedit.entity.Entity as WorldEditEntity
 import com.sk89q.worldedit.world.entity.EntityType as WorldEditEntityType
 import net.minestom.server.entity.EntityType as MinestomEntityType
@@ -182,7 +183,6 @@ class MinestomWorld(
 ) : AbstractWorld() {
     private val worldRef = WeakReference(world)
     val nativeAccess = MinestomWorldNativeAccess(worldRef, getWorld() is InstanceContainer)
-    private val loadedChunks = ConcurrentHashMap.newKeySet<Long>()
 
     fun setActor(actor: Actor?) {
         nativeAccess.actor = actor
@@ -227,29 +227,31 @@ class MinestomWorld(
     }
 
     override fun checkLoadedChunk(pt: BlockVector3) {
-        val chunkX = Math.floorDiv(pt.x(), 16)
-        val chunkZ = Math.floorDiv(pt.z(), 16)
-        val chunkKey = (chunkX.toLong() shl 32) xor (chunkZ.toLong() and 0xffffffffL)
-        if (loadedChunks.contains(chunkKey)) return
-
-        val world = getWorld()
-        if (!world.isChunkLoaded(chunkX, chunkZ)) {
-            world.loadChunk(chunkX, chunkZ).join()
-        }
-        loadedChunks.add(chunkKey)
+        getWorld().loadChunk(pt.x() shr 4, pt.z() shr 4).join()
     }
 
+    // The server unloads idle chunks at any time, so the chunk is held for the whole access.
+    private inline fun <T> withLoadedChunk(
+        position: BlockVector3,
+        access: () -> T,
+    ): T =
+        ChunkUnloader.retain(position.x() shr 4, position.z() shr 4).use {
+            checkLoadedChunk(position)
+            access()
+        }
+
+    private fun getNativeBlock(position: BlockVector3): Block =
+        withLoadedChunk(position) { getWorld().getBlock(position.x(), position.y(), position.z()) }
+
     override fun getBlock(position: BlockVector3): BlockState {
-        checkLoadedChunk(position)
-        val block = getWorld().getBlock(position.x(), position.y(), position.z())
+        val block = getNativeBlock(position)
         return MinestomBlockRegistry.getWorldEditBlockState(block)
             ?: BlockStateIdAccess.getBlockStateById(block.stateId())
             ?: throw IllegalStateException("No WorldEdit state registered for Minestom state ${block.stateId()} (${block.state()})")
     }
 
     override fun getFullBlock(position: BlockVector3): BaseBlock {
-        checkLoadedChunk(position)
-        val block = getWorld().getBlock(position.x(), position.y(), position.z())
+        val block = getNativeBlock(position)
         val state =
             MinestomBlockRegistry.getWorldEditBlockState(block)
                 ?: BlockStateIdAccess.getBlockStateById(block.stateId())
@@ -269,8 +271,8 @@ class MinestomWorld(
         block: B,
         sideEffects: SideEffectSet?,
     ): Boolean {
-        position?.let { checkLoadedChunk(it) }
-        return nativeAccess.setFullBlock(position, block, sideEffects)
+        if (position == null) return nativeAccess.setFullBlock(position, block, sideEffects)
+        return withLoadedChunk(position) { nativeAccess.setFullBlock(position, block, sideEffects) }
     }
 
     override fun getEntities(region: Region?): MutableList<out WorldEditEntity> =

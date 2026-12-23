@@ -12,6 +12,7 @@ import io.github.openminigameserver.worldedit.event.WorldEditBlockChange
 import io.github.openminigameserver.worldedit.event.WorldEditBlockChangesEvent
 import io.github.openminigameserver.worldedit.platform.MinestomBlockHandlers
 import io.github.openminigameserver.worldedit.platform.MinestomBlockRegistry
+import net.aechronis.server.tasks.ChunkUnloader
 import net.kyori.adventure.nbt.CompoundBinaryTag
 import net.minestom.server.MinecraftServer
 import net.minestom.server.coordinate.BlockVec
@@ -39,12 +40,19 @@ class MinestomWorldNativeAccess(
     // lock, and block handlers such as concrete powder read neighbouring chunks from
     // onPlace. Two edge chunks applied at once then wait on each other forever and the
     // tick thread hangs on the first one it reads.
-    private val pendingBatches = LinkedHashMap<Long, AbsoluteBlockBatch>()
+    private val pendingBatches = LinkedHashMap<Long, PendingBatch>()
     private var pendingBlockCount = 0
     private val pendingChanges = LinkedHashMap<BlockVec, WorldEditBlockChange>()
     private var applyingFullBlock = false
     private var fullBlockNbt: CompoundBinaryTag? = null
     private var fullBlockHandler: BlockHandler? = null
+
+    /** A chunk's queued blocks, with the hold that keeps the chunk loaded until they are applied. */
+    private class PendingBatch(
+        val hold: AutoCloseable,
+    ) {
+        val blocks = AbsoluteBlockBatch()
+    }
 
     private fun getWorld(): Instance = worldRef.get() ?: throw RuntimeException("World is unloaded")
 
@@ -108,7 +116,8 @@ class MinestomWorldNativeAccess(
         val oldState = world.getBlock(x, y, z)
         if (useBlockBatch) {
             pendingBatches
-                .getOrPut(CoordConversion.chunkIndex(x shr 4, z shr 4)) { AbsoluteBlockBatch() }
+                .getOrPut(CoordConversion.chunkIndex(x shr 4, z shr 4)) { PendingBatch(ChunkUnloader.retain(x shr 4, z shr 4)) }
+                .blocks
                 .setBlock(x, y, z, state)
             recordPendingChange(x, y, z, oldState, state)
             pendingBlockCount++
@@ -242,11 +251,15 @@ class MinestomWorldNativeAccess(
     // batch pool, so the stack does not grow with the chunk count.
     private fun applyInOrder(
         world: Instance,
-        batches: Iterator<AbsoluteBlockBatch>,
+        batches: Iterator<PendingBatch>,
         onDone: () -> Unit,
     ) {
         if (!batches.hasNext()) return onDone()
-        batches.next().unsafeApply(world) { applyInOrder(world, batches, onDone) }
+        val batch = batches.next()
+        batch.blocks.unsafeApply(world) {
+            batch.hold.close()
+            applyInOrder(world, batches, onDone)
+        }
     }
 
     private fun recordPendingChange(
