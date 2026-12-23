@@ -2,6 +2,7 @@ package net.aechronis.nodes
 
 import net.aechronis.combat.tasks.BlockRestoreManager
 import net.aechronis.nodes.constants.DiplomaticRelationship
+import net.aechronis.nodes.listeners.NodesFluidRules
 import net.aechronis.nodes.listeners.NodesTinkerListener
 import net.aechronis.nodes.objects.MinimapMode
 import net.aechronis.nodes.objects.MinimapPosition
@@ -13,6 +14,7 @@ import net.aechronis.server.events.SpawnPointChangedEvent
 import net.aechronis.server.modules.AechronisModule
 import net.aechronis.server.modules.ModuleContext
 import net.aechronis.server.modules.ModulePermissions
+import net.aechronis.server.world.FluidGuard
 import net.aechronis.settings.PlayerSetting
 import net.aechronis.settings.PlayerSettings
 import net.aechronis.stats.Stats
@@ -105,6 +107,7 @@ class NodesModule : AechronisModule {
         Stats.townOf = { Resident.fromUuid(it)?.town?.name }
         Stats.backfillTowns()
         Stats.warActive = { FlagWar.enabled }
+        FluidGuard.rules = NodesFluidRules
         Stats.areFriendly = { a, b ->
             Town.relationshipOfPlayerToPlayer(a, b) in setOf(DiplomaticRelationship.TOWN, DiplomaticRelationship.NATION, DiplomaticRelationship.ALLY)
         }
@@ -133,6 +136,7 @@ class NodesModule : AechronisModule {
         Stats.nationOf = { null }
         Stats.townOf = { null }
         Stats.warActive = { false }
+        FluidGuard.rules = null
         Stats.areFriendly = { _, _ -> false }
         NationFlagPack.shutdown()
         Nodes.cleanup()

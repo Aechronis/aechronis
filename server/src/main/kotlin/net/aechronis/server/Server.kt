@@ -1,6 +1,7 @@
 package net.aechronis.server
 
 import ac.grim.grimac.minestom.MinestomSupport
+import net.aechronis.server.commands.FluidsCommand
 import net.aechronis.server.commands.SetSpawnCommand
 import net.aechronis.server.dev.DevModuleWatcher
 import net.aechronis.server.events.SpawnPointChangedEvent
@@ -18,6 +19,7 @@ import net.aechronis.server.tasks.ChunkUnloader
 import net.aechronis.server.tasks.TickWatchdog
 import net.aechronis.server.tasks.WorldSaver
 import net.aechronis.server.world.PlacementRuleFixes
+import net.aechronis.server.world.ThrottledFluids
 import net.aechronis.server.world.TrackedChunk
 import net.aechronis.server.world.TrackedChunkLoader
 import net.minestom.server.Auth
@@ -239,6 +241,7 @@ private fun startMinecraftServer(
     // Core registrations must exist before the module manager captures its baseline.
     MinecraftServer.getCommandManager().register(ModuleCommand(moduleManager))
     MinecraftServer.getCommandManager().register(SetSpawnCommand())
+    MinecraftServer.getCommandManager().register(FluidsCommand())
     ResourcePackListener.initialize(resourcePackServer)
 
     BlockPlacementRuleRegistrations.registerDefault()
@@ -250,6 +253,7 @@ private fun startMinecraftServer(
     )
     PlacedHandlerRegistration.registerDefault()
     BlockPickup.enable()
+    ThrottledFluids.enable()
 
     moduleManager.initialize(moduleContext)
     WorldSaver.start { moduleManager.saveCheckpoint(moduleContext) }
