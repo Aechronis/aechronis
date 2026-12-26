@@ -9,7 +9,9 @@ import java.nio.file.Path
 import java.time.Duration
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.extension
 import kotlin.io.path.isRegularFile
 
@@ -18,8 +20,14 @@ class ModuleManager private constructor(
     private val directory: Path,
 ) : AutoCloseable,
     ModuleAdministration {
+    // The thread ends when idle: a module's thread-locals on a permanent one would keep that module in memory.
     private val worker =
-        Executors.newSingleThreadExecutor(
+        ThreadPoolExecutor(
+            0,
+            1,
+            0,
+            TimeUnit.SECONDS,
+            LinkedBlockingQueue(),
             Thread
                 .ofPlatform()
                 .daemon()
