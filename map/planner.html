@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <!-- The address holds the leader's private link. -->
+  <meta name="referrer" content="no-referrer">
+  <title>Aechronis · Town planner</title>
+  <link rel="preload" href="css/fonts/CormorantGaramond.woff2" as="font" type="font/woff2" crossorigin>
+  <!-- The planner uses the world map's element ids, so style.css covers both. -->
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/planner.css">
+  <link rel="icon" type="image/png" href="logo.png">
+  <meta name="theme-color" content="#252b28">
+</head>
+
+<body>
+
+  <div id="map" tabindex="0" role="application" aria-label="Map of the nation’s nodes" aria-describedby="map-help"></div>
+  <p id="map-help" class="visually-hidden">Arrow keys move between nodes. Enter uses the chosen tool on the current node. Plus and minus zoom.</p>
+  <p id="map-announce" class="visually-hidden" role="status"></p>
+
+  <section id="panels" class="has-content" aria-label="Town plan">
+    <div class="panel-toolbar">
+      <h1 id="nation-title"></h1>
+      <p id="save-status" role="status"></p>
+    </div>
+    <div id="notice" role="alert" hidden>
+      <span id="notice-text"></span>
+      <button id="save-now" type="button" hidden>Save now</button>
+    </div>
+    <div class="panel-tabs" role="tablist" aria-label="Town plan">
+      <button id="changes-tab" type="button" role="tab" aria-controls="changes-panel" aria-selected="false" tabindex="-1" data-panel-tab="changes" hidden>Changes</button>
+      <button id="towns-tab" type="button" role="tab" aria-controls="towns-panel" aria-selected="true" data-panel-tab="towns">Towns</button>
+      <button id="problems-tab" type="button" role="tab" aria-controls="problems-panel" aria-selected="false" tabindex="-1" data-panel-tab="problems">Problems</button>
+      <button id="node-tab" type="button" role="tab" aria-controls="node-panel" aria-selected="false" tabindex="-1" data-panel-tab="node">Node</button>
+    </div>
+    <div class="panel-body">
+      <section id="changes-panel" class="info-panel" role="tabpanel" aria-labelledby="changes-tab" tabindex="0" hidden>
+        <h2>Changes since the last approved plan</h2>
+        <p id="changes-text" class="subtitle"></p>
+        <ul id="changes-list" class="scroll-list"></ul>
+      </section>
+      <section id="towns-panel" class="info-panel" role="tabpanel" aria-labelledby="towns-tab" tabindex="0">
+        <h2 id="summary"></h2>
+        <p id="mode-text" class="subtitle"></p>
+        <div class="edit-only button-row">
+          <button id="find-unassigned" type="button">Show a node without a town</button>
+          <button id="fill-unassigned" type="button">Add all of them to the selected town</button>
+        </div>
+        <ol id="towns" aria-label="Towns"></ol>
+        <button id="add-town" type="button" class="edit-only">Add town</button>
+      </section>
+      <section id="problems-panel" class="info-panel" role="tabpanel" aria-labelledby="problems-tab" tabindex="0" hidden>
+        <h2>Problems</h2>
+        <ul id="problems" class="scroll-list"></ul>
+      </section>
+      <section id="node-panel" class="info-panel" role="tabpanel" aria-labelledby="node-tab" tabindex="0" hidden></section>
+    </div>
+    <footer>
+      <button id="submit" type="button" disabled>Submit for approval</button>
+      <p id="submit-hint"></p>
+      <p id="expires"></p>
+    </footer>
+  </section>
+
+  <div id="coords" hidden></div>
+
+  <div id="tool-status" class="edit-only">
+    <span id="tool-text" role="status"></span>
+    <label id="brush" hidden>Brush <input id="brush-size" type="range" min="0" max="60" value="0" aria-label="Brush size"></label>
+  </div>
+
+  <!-- Lucide icons, except resources; license: /licenses/lucide.txt -->
+  <section id="map-mode-control" aria-label="Map tools">
+    <div id="map-mode-buttons">
+      <button type="button" class="edit-only" data-tool="move" aria-label="Move map" aria-pressed="true" title="Move the map">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2v20M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M5 9l-3 3 3 3M9 5l3-3 3 3"/></svg>
+      </button>
+      <button type="button" class="edit-only" data-tool="add" aria-label="Add nodes" aria-pressed="false" title="Click or drag to add nodes to the selected town">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 12h8M12 8v8"/></svg>
+      </button>
+      <button type="button" class="edit-only" data-tool="remove" aria-label="Remove nodes" aria-pressed="false" title="Click or drag to take nodes out of their town">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 12h8"/></svg>
+      </button>
+      <button type="button" class="edit-only" data-tool="home" aria-label="Set home" aria-pressed="false" title="Click the selected town’s home node">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      </button>
+      <button id="undo" type="button" class="edit-only" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      </button>
+      <button id="show-resources" type="button" aria-label="Resources" aria-pressed="false" title="Show territory resource images">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 9-9 10a1.4 1.4 0 0 0 2 2l10-9M5 3c8-1 17 8 16 16-3-7-9-13-16-16Z"/></svg>
+      </button>
+      <button id="zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM21 21l-4.35-4.35M11 8v6M8 11h6"/></svg>
+      </button>
+      <button id="zoom-out" type="button" aria-label="Zoom out" title="Zoom out (−)">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM21 21l-4.35-4.35M8 11h6"/></svg>
+      </button>
+      <button id="zoom-nation" type="button" aria-label="Whole nation" title="Show the whole nation">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <div id="node-info" hidden></div>
+
+  <dialog id="draft">
+    <h2>Unsaved changes found</h2>
+    <p id="draft-text"></p>
+    <div class="button-row">
+      <button id="draft-use" type="button">Use those changes</button>
+      <button id="draft-drop" type="button">Delete them</button>
+    </div>
+  </dialog>
+
+  <div id="loading" role="status">
+    <img src="logo.png" width="40" height="40" alt="" aria-hidden="true">
+    <span id="loading-text">Loading map…</span>
+    <progress id="loading-progress" aria-label="Loading the map" hidden></progress>
+    <button id="loading-retry" type="button" hidden>Try again</button>
+  </div>
+
+  <script type="module" src="/js/planner.js"></script>
+</body>
+
+</html>

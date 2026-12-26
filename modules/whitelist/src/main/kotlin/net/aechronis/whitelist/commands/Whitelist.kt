@@ -2,6 +2,7 @@ package net.aechronis.whitelist.commands
 
 import net.aechronis.utils.Command
 import net.aechronis.vanilla.commands.PlayerTargets
+import net.aechronis.whitelist.managers.LeaderLaunch
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.minestom.server.MinecraftServer
@@ -29,6 +30,15 @@ class Whitelist : Command("whitelist", "whitelist.manage") {
                 ).setDefaultValue(WhitelistManager.WEAK_TIER)
 
         addSenderSyntax({ sender, _ ->
+            if (WhitelistManager.enabled && LeaderLaunch.isOpen) {
+                sender.sendMessage(
+                    Component.text(
+                        "Leader launch is open. Run /leaderlaunch end in Discord to let everyone in.",
+                        NamedTextColor.LIGHT_PURPLE,
+                    ),
+                )
+                return@addSenderSyntax
+            }
             val enabled = WhitelistManager.toggle()
             sender.sendMessage(Component.text("Whitelist is now ${if (enabled) "enabled" else "disabled"}", NamedTextColor.LIGHT_PURPLE))
         }, toggleArg)

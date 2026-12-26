@@ -49,10 +49,13 @@ class Resident(val uuid: UUID, val name: String) {
         }
 
         fun create(player: Player) {
-            if (!residents.containsKey(player.uuid)) {
-                residents[player.uuid] = Resident(player.uuid, player.username)
-                Nodes.markWorldDirty()
-            }
+            create(player.uuid, player.username)
+        }
+
+        /** Also for people who have never joined. Someone already known stays as they are. */
+        internal fun create(uuid: UUID, name: String): Resident = residents[uuid] ?: Resident(uuid, name).also {
+            residents[uuid] = it
+            Nodes.markWorldDirty()
         }
 
         fun load(

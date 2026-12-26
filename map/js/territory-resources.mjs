@@ -11,24 +11,29 @@ export function territoryResourceKeys(territory, definitions = {}) {
   });
 }
 
-export function resourceTooltip(keys, definitions = {}) {
+// Plain values, so pages can choose between markup and text nodes.
+export function resourceDetails(keys, definitions = {}) {
   const number = value => Number(Number(value).toFixed(4)).toString();
+  const rows = (amounts, format) => Object.entries(amounts || {})
+    .filter(([, value]) => Number(value) > 0).map(([item, value]) => [title(item), format(value)]);
+  return keys.filter(key => definitions[key]).map(key => ({
+    name: key === 'potatos' ? 'Potatoes' : title(key),
+    sections: [
+      ['Base income / hour', rows(definitions[key].income, number)],
+      ['Base ore drop chance', rows(definitions[key].ore, value => `${number(Number(value) * 100)}%`)],
+    ].filter(([, entries]) => entries.length),
+  }));
+}
+
+export function resourceTooltip(keys, definitions = {}) {
   const escape = value => String(value).replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const section = (heading, entries, format) => entries.length
-    ? `<section class="resource-tooltip-section"><div class="resource-tooltip-heading">${heading}</div><dl>${entries.map(([item, value]) =>
-      `<dt>${escape(title(item))}</dt><dd>${format(value)}</dd>`).join('')}</dl></section>` : '';
-  return keys.map(key => {
-    const node = definitions[key];
-    if (!node) return '';
-    const name = key === 'potatos' ? 'Potatoes' : title(key);
-    const income = Object.entries(node.income || {}).filter(([, value]) => Number(value) > 0);
-    const ores = Object.entries(node.ore || {}).filter(([, value]) => Number(value) > 0);
-    return `<div class="resource-tooltip-resource"><strong class="resource-tooltip-name">${escape(name)}</strong>`
-      + section('Base income / hour', income, number)
-      + section('Base ore drop chance', ores, value => `${number(Number(value) * 100)}%`)
-      + '</div>';
-  }).filter(Boolean).join('');
+  return resourceDetails(keys, definitions).map(({ name, sections }) =>
+    `<div class="resource-tooltip-resource"><strong class="resource-tooltip-name">${escape(name)}</strong>`
+      + sections.map(([heading, entries]) =>
+        `<section class="resource-tooltip-section"><div class="resource-tooltip-heading">${heading}</div><dl>${entries.map(([item, value]) =>
+          `<dt>${escape(item)}</dt><dd>${value}</dd>`).join('')}</dl></section>`).join('')
+      + '</div>').join('');
 }
 
 export function buildTerritoryResources(world) {

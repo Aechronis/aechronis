@@ -1,0 +1,120 @@
+/* Only what the world map does not have. The panel, tabs, tool rail, coords and
+   loading screen reuse its element ids, so their look comes from style.css. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#map:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+#map[data-paint] { cursor: crosshair; }
+body:not([data-mode='edit']) .edit-only { display: none !important; }
+button:disabled { cursor: not-allowed; opacity: 0.5; }
+input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Text buttons, in the colours of the world map's list buttons. */
+.panel-body button, #panels footer button, #notice button, #draft button, #loading button {
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--edge);
+  background: transparent;
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+.panel-body button:hover:enabled, #panels footer button:hover:enabled, #notice button:hover, #draft button:hover { background: #343b32; }
+.button-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+
+.panel-toolbar { gap: 0.75rem; min-height: calc(2.75rem + 9px); padding-right: 0.875rem; }
+#save-status { flex: 0 0 auto; margin: 0; }
+#save-status[data-state='failed'], #save-status[data-state='expired'] { color: #ffb4a0; font-weight: 700; }
+#notice { padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--edge); background: #5a2a20; color: #fff; font-size: 0.875rem; }
+#notice[data-kind='good'] { background: #27503a; }
+#notice[data-kind='info'] { background: #3b4034; }
+#notice button { margin-left: 0.5rem; }
+.panel-body { flex: 1; }
+.info-panel .subtitle { margin-top: 0; }
+#panels footer { flex: 0 0 auto; padding: 0.625rem 0.875rem; border-top: 1px solid var(--edge); color: var(--muted); font-size: 0.875rem; }
+#panels footer p { margin: 0.25rem 0 0; }
+#panels footer p:empty { display: none; }
+#panels #submit { width: 100%; min-height: 2.75rem; font-weight: 700; }
+#panels #submit:enabled { border-color: var(--accent); background: #3b4034 var(--menu-cloth); color: #ede4c6; }
+
+#problems li, #changes-list li { padding: 0.25rem 0 0.25rem 0.5rem; border-left: 3px solid var(--edge); }
+#problems li + li, #changes-list li + li { margin-top: 0.375rem; }
+#problems li[data-level='block'] { border-color: #e0674a; }
+#problems li[data-level='warn'] { border-color: #d9b44a; }
+#problems strong { margin-right: 0.375rem; }
+
+#towns { margin: 0.875rem 0 0; padding: 0; list-style: none; font-size: 0.875rem; }
+.town { margin-bottom: 0.625rem; padding: 0.625rem; border: 1px solid var(--edge); border-left: 0.5rem solid var(--town); background: #1d2320b3; }
+.town:has(input[name='active-town']:checked) { border-color: var(--accent); border-left-color: var(--town); }
+.town p { margin: 0.25rem 0 0; }
+.town label { display: block; margin-top: 0.375rem; color: var(--muted); }
+.town label.inline { display: inline-flex; align-items: center; gap: 0.375rem; margin: 0 0.75rem 0 0; min-height: 2rem; color: var(--ink); }
+.town input { accent-color: var(--accent); }
+.town input[type='text'] {
+  display: block;
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--edge);
+  background: var(--panel-dark);
+  color: var(--ink);
+  font: inherit;
+}
+.town input[type='text']:read-only { border-color: transparent; background: transparent; }
+.town .town-count { font-variant-numeric: tabular-nums; }
+.town .town-count[data-short='true'] { color: #ffb4a0; }
+
+/* Names the tool in use beside the icon rail, in the style of #coords. */
+#tool-status {
+  position: fixed;
+  z-index: 1000;
+  right: calc(4.5rem + env(safe-area-inset-right));
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: calc(100vw - 34rem);
+  padding: 0.5rem 0.75rem;
+  border-right: 2px solid var(--accent);
+  background: #1d2320e8;
+  color: #ede4c6;
+  font-size: 0.875rem;
+}
+#tool-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#brush { display: inline-flex; align-items: center; gap: 0.5rem; }
+#brush-size { width: 6rem; accent-color: var(--accent); }
+
+/* The tooltip's own style is set in planner.js, shared with the world map. */
+#node-info { position: fixed; z-index: 1000; top: 0; left: 0; pointer-events: none; overflow-wrap: anywhere; }
+#node-info p { margin: 0; }
+#draft { max-width: min(28rem, calc(100vw - 2rem)); border: 1px solid var(--edge); background: var(--panel) var(--menu-cloth); color: var(--ink); }
+#draft h2 { margin: 0; color: #ece7d6; font: 400 1.375rem/1.25 var(--font-heading); }
+#draft::backdrop { background: #000a; }
+#loading { padding: 1.5rem; text-align: center; }
+#loading progress { width: min(20rem, 80vw); accent-color: var(--accent); }
+
+/* The same breakpoint as the world map's bottom sheet. */
+@media (max-width: 720px), (pointer: coarse) {
+  #panels input, #panels .panel-body button { font-size: 1rem; }
+  #panels .panel-body button { min-height: 2.75rem; }
+  #panels footer { padding-block: 0.375rem; }
+  /* Two columns, so that every tool fits above the sheet. */
+  #map-mode-control { width: calc(5.5rem + 8px); }
+  #map-mode-buttons { grid-template-columns: 1fr 1fr; }
+  #map-mode-buttons button { border-top: 1px solid var(--edge); }
+  #tool-status {
+    right: auto;
+    left: calc(0.5rem + env(safe-area-inset-left));
+    bottom: calc(48dvh + 0.5rem);
+    flex-wrap: wrap;
+    max-width: calc(100vw - 7.5rem);
+  }
+}
+@media (max-height: 500px) and (min-width: 480px) {
+  #tool-status { right: calc(6.75rem + env(safe-area-inset-right)); left: auto; bottom: calc(0.5rem + env(safe-area-inset-bottom)); max-width: 40vw; }
+}

@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 dependencies {
@@ -13,4 +14,11 @@ dependencies {
     compileOnly(project(":modules:utils"))
     compileOnly(project(":modules:vanilla"))
     compileOnly(project(":modules:worldedit"))
+    testImplementation(kotlin("test"))
+    testImplementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.minestom)
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

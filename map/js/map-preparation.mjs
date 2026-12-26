@@ -3,7 +3,7 @@ import { buildNationOpacity, hydrateNationOpacity } from './nation-opacity.mjs';
 import { mergeLineSegments, buildGrid } from './overlay-geometry.mjs';
 import { MAP_BOUNDS } from './map-config.mjs';
 
-const interior = 0.1 ** (1 / 2.2);
+export const INTERIOR_OPACITY = 0.1 ** (1 / 2.2);
 const sameMembership = (a, b, boundary) => a && a.owner.cells === b.owner.cells
   && b.owner.records.every((r, i) => boundary === 'town'
     ? r?.townName === a.owner.records[i]?.townName
@@ -40,7 +40,7 @@ export class MapPreparation {
     for (const boundary of ['nation', 'town']) {
       opacity[boundary] = sameMembership(oldIndex, index, boundary)
         ? hydrateNationOpacity(index, this.opacity[boundary].state)
-        : buildNationOpacity(index, MAP_BOUNDS, interior, boundary);
+        : buildNationOpacity(index, MAP_BOUNDS, INTERIOR_OPACITY, boundary);
     }
     // Borders and grid lines use fixed colours. Reuse their geometry while
     // chunk-to-territory IDs stay stable, even when ownership or colours change.
@@ -65,4 +65,29 @@ export function buildPreparedRasters(index, opacity) {
   const encoded = { ...index, owner: { ...index.owner, records } };
   return { names, colors, images: Object.fromEntries(Object.entries(opacity).map(([boundary, value]) =>
     [boundary, buildWorldImage(encoded, value)])) };
+}
+
+// Flat buffers move from a worker to the page without being copied.
+export function packLines(lines, transfer) {
+  const source = new Float32Array(lines.length * 2), target = new Float32Array(lines.length * 2);
+  lines.forEach((line, i) => {
+    source[i * 2] = line.x0; source[i * 2 + 1] = line.z0;
+    target[i * 2] = line.x1; target[i * 2 + 1] = line.z1;
+  });
+  transfer.push(source.buffer, target.buffer);
+  return { length: lines.length, attributes: {
+    getSourcePosition: { value: source, size: 2 }, getTargetPosition: { value: target, size: 2 },
+  } };
+}
+export function packBucket(bucket, transfer) {
+  return { id: bucket.id, x: bucket.x, z: bucket.z,
+    left: bucket.left, top: bucket.top, right: bucket.right, bottom: bucket.bottom,
+    packedOutlines: packLines(bucket.mergedOutlines, transfer), packedGrid: packLines(bucket.grid, transfer) };
+}
+export function collectBuffers(value, transfer, seen = new Set()) {
+  if (!value || typeof value !== 'object' || seen.has(value)) return;
+  seen.add(value);
+  if (ArrayBuffer.isView(value)) { if (!seen.has(value.buffer)) { seen.add(value.buffer); transfer.push(value.buffer); } }
+  else if (value instanceof Map) for (const item of value.values()) collectBuffers(item, transfer, seen);
+  else for (const item of Object.values(value)) collectBuffers(item, transfer, seen);
 }

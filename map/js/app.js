@@ -1,11 +1,14 @@
 import { buildAttackChunks } from './war-display.mjs';
-import { buildTerritoryResources, territoryResourceKeys, resourceTooltip, resourceIconUrl } from './territory-resources.mjs';
+import { buildTerritoryResources, territoryResourceKeys, resourceTooltip } from './territory-resources.mjs';
+import { ResourceIcons } from './resource-icons.mjs';
+import { MAP_FONT, NATION_LABEL_FONT, TERRITORY_BORDER_COLOR, CHUNK_BORDER_COLOR, TOOLTIP_STYLE, loadMapFonts,
+  homesLayer, capitalStarsLayer, townDetailLayers, nationLabelsLayer } from './map-layers.mjs';
+import { setupPanelTabs } from './panel-tabs.mjs';
 import { animateFlagWave } from './flag-wave.mjs';
 import { RelationBitmapLayer, buildRelationPalette } from './relation-raster.mjs';
 import { relationIndex } from './nation-relations.mjs';
 import { satelliteLayer, satelliteOverviewLayer } from './bing-tiles.mjs';
 import earthOverviewUrl from '../assets/earth-overview.jpg';
-import capitalStarUrl from '../assets/capital-star.svg';
 import { buildNationCapitals, buildOtherTowns } from './nation-capitals.mjs';
 import { Deck } from '@deck.gl/core';
 import { memoize, resolveSelection, sourceCoordinate, buildingIconUrl } from './map-selection.mjs';
@@ -23,8 +26,8 @@ import { MapView, clampMapTarget } from './map-view.mjs';
 import { wrapX, worldCopies, wrappedIntervals } from './world-wrap.mjs';
 import { cameraPixelRatio } from './camera-quality.mjs';
 import { attackProgress, nextAttackFrame, AttackAnimationTimer } from './attack-animation.mjs';
-import { screenZoomOffset, clampScreenZoom, resizeScreenZoom } from './responsive-zoom.mjs';
-import { MAP_BOUNDS, WORLD_WIDTH } from './map-config.mjs';
+import { overviewZoom, minimumViewZoom, clampScreenZoom, resizeScreenZoom } from './responsive-zoom.mjs';
+import { MAP_BOUNDS, WORLD_WIDTH, VIEW_MAX_ZOOM, SCROLL_ZOOM_SPEED } from './map-config.mjs';
 import { producingFactories, factoryItem, factoryTimeLeft } from './factories.mjs';
 import { activeWarzones, warzoneBorders, warzoneRingLayers } from './warzones.mjs';
 import { NationGlowLayer } from './spatial-overlays.mjs';
@@ -40,42 +43,19 @@ import {
 const BLOCKS_PER_CHUNK = 16;
 // Base fill opacity stays constant when selecting territories.
 const TERRITORY_OPACITY = 0.1;
-const TERRITORY_BORDER_COLOR = [64, 64, 64, 255];
-const CHUNK_BORDER_COLOR = [192, 192, 192, 255];
 // Inset the building image so it covers ~56% of the chunk, centered.
 const BUILDING_IMAGE_SIZE = BLOCKS_PER_CHUNK * 0.56;
 const PORT_RANGE_BY_TIER = [2500, 5000, 10000];
-// Map labels retain their serif typeface independently of the interface.
-const MAP_FONT = "'Times New Roman', Times, serif";
-const NATION_FONT = 'Cormorant Garamond';
-// Large world-space letters magnify the atlas at close zoom. Preserve
-// the serif contours in a detailed SDF without changing label layout.
-const NATION_LABEL_FONT = {
-  fontFamily: NATION_FONT,
-  fontWeight: 600,
-  fontSettings: { sdf: true, fontSize: 512, buffer: 16 },
-};
 // Most nation-label glyphs; deck's atlas cache adds any others incrementally.
 const NATION_LABEL_WARM_CHARACTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz '()-";
 
 // Maximum zoom and fine-detail thresholds use CSS pixels per Minecraft block.
-const VIEW_MAX_ZOOM = 0;
 const NATIVE_VIEW_ZOOM = 0;
-const SCROLL_ZOOM_SPEED = 0.00135;
 // Match sixteen standard 100-unit wheel steps from the overview.
 const CAPITAL_ZOOM_STEPS = 16 * Math.log2(2 / (1 + Math.exp(-100 * SCROLL_ZOOM_SPEED)));
 const TOWN_ZOOM_STEPS = 18 * Math.log2(2 / (1 + Math.exp(-100 * SCROLL_ZOOM_SPEED)));
 const BUILDING_ZOOM_STEPS = TOWN_ZOOM_STEPS;
 const PAN_BOUNDS = MAP_BOUNDS;
-
-function overviewZoom(height) {
-  return Math.log2(Math.max(1, height) / (MAP_BOUNDS[3] - MAP_BOUNDS[1]));
-}
-
-function minimumViewZoom(width, height) {
-  // Convert the height-fitting limit to the width-relative zoom convention.
-  return overviewZoom(height) - screenZoomOffset(width);
-}
 
 function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
 
@@ -128,31 +108,7 @@ const coordsEl = document.getElementById('coords');
 let panelImagesPending = false;
 let cancelPanelImageWait = () => {};
 let panelNationKey = null;
-const panelTabs = [...document.querySelectorAll('[data-panel-tab]')];
-function activatePanelTab(tab) {
-  for (const button of panelTabs) {
-    const active = button === tab;
-    button.setAttribute('aria-selected', String(active));
-    button.tabIndex = active ? 0 : -1;
-    document.getElementById(button.getAttribute('aria-controls')).hidden = !active;
-  }
-  panelsEl.querySelector('.panel-body').scrollTop = 0;
-}
-for (const tab of panelTabs) {
-  tab.addEventListener('click', () => activatePanelTab(tab));
-  tab.addEventListener('keydown', event => {
-    const index = panelTabs.indexOf(tab);
-    let next;
-    if (event.key === 'ArrowRight') next = (index + 1) % panelTabs.length;
-    else if (event.key === 'ArrowLeft') next = (index + panelTabs.length - 1) % panelTabs.length;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = panelTabs.length - 1;
-    else return;
-    event.preventDefault();
-    activatePanelTab(panelTabs[next]);
-    panelTabs[next].focus();
-  });
-}
+if (panelsEl) setupPanelTabs(panelsEl);
 
 // The selection dossier only takes up screen space while it has something
 // to show; toggle `has-content` from the panels' own empty state.
@@ -202,10 +158,7 @@ const initialPrepared = preparation.call('initial', { base: document.baseURI });
 // startup handler. Keep that early rejection handled until it can be retried.
 initialPrepared.catch(() => {});
 // Prepare the background beneath the loader while map data is built off-thread.
-const fontsReady = Promise.all([
-  document.fonts.load(`600 100px "${NATION_FONT}"`),
-  ...[400, 700].map(weight => document.fonts.load(`${weight} 64px ${MAP_FONT}`)),
-]).catch(error => console.warn('Map font:', error));
+const fontsReady = loadMapFonts();
 earthOverview.decode().catch(error => console.warn('Map overview:', error)).then(() => {
   bootMap({ data: { towns: null, world: null, war: null, buildings: null }, meta: {} });
 });
@@ -234,7 +187,7 @@ function bootMap(initial) {
   let warzoneIds = [];
   let warzoneRing = [];
   const resourceData = memoize(buildTerritoryResources);
-  const resourceIcons = new Map();
+  const resourceIcons = new ResourceIcons(() => redraw());
 
   let preparedRasters = { images: {}, names: [], colors: [] };
   let politicalPalette;
@@ -853,27 +806,6 @@ function bootMap(initial) {
     }));
   }
 
-  function homesLayer() {
-    if (!displayIndex().homes.length) return null;
-    return new TextLayer({
-      id: 'homes',
-      data: displayIndex().homes,
-      getPosition: (d) => chunkCenter(d.cx, d.cz),
-      getText: () => 'H',
-      getColor: [255, 255, 255, 255],
-      // 12 blocks ≈ 75% of the chunk. sizeUnits 'common' makes the H scale
-      // with zoom, matching leaflet's 0.8*pxPerChunk font size.
-      sizeUnits: 'common',
-      getSize: BLOCKS_PER_CHUNK * 0.75,
-      getTextAnchor: 'middle',
-      getAlignmentBaseline: 'center',
-      fontFamily: MAP_FONT,
-      fontWeight: 700,
-      fontSettings: { sdf: true, fontSize: 64, buffer: 8 },
-      characterSet: ['H'],
-    });
-  }
-
   function portRingLayer() {
     const building = hoveredBuilding?.data.type === 'port'
       ? hoveredBuilding : selection().building;
@@ -1004,85 +936,6 @@ function bootMap(initial) {
     });
   }
 
-  function nationCapitalsLayer() {
-    return new IconLayer({
-      id: 'nation-capitals',
-      data: capitalData(data.towns, data.world),
-      getPosition: (d) => d.position,
-      getIcon: () => ({ url: capitalStarUrl, width: 32, height: 32,
-        anchorX: 16, anchorY: 16 }),
-      sizeUnits: 'pixels',
-      getSize: 20,
-      pickable: false,
-    });
-  }
-
-  function townDetailLayers() {
-    const capitals = capitalData(data.towns, data.world);
-    const towns = otherTownData(data.towns, data.world);
-    const labels = (id, items, offset, size) => new TextLayer({
-      id,
-      data: items,
-      getPosition: (d) => d.position,
-      getText: (d) => d.town.replace(/_/g, ' '),
-      getPixelOffset: [offset, 0],
-      getTextAnchor: 'start',
-      getAlignmentBaseline: 'center',
-      sizeUnits: 'pixels',
-      getSize: size,
-      getColor: [255, 244, 199, 255],
-      fontFamily: MAP_FONT,
-      characterSet: 'auto',
-      // Soften small label edges as they move across pixels during zooming.
-      fontSettings: { sdf: true, fontSize: 64, buffer: 8, smoothing: 0.2 },
-      outlineWidth: 5,
-      outlineColor: [37, 32, 25, 255],
-      pickable: false,
-    });
-    return [
-      new ScatterplotLayer({
-        id: 'town-circles',
-        data: towns,
-        getPosition: (d) => d.position,
-        radiusUnits: 'pixels',
-        getRadius: 4,
-        filled: true,
-        stroked: true,
-        getFillColor: [255, 244, 199, 255],
-        getLineColor: [37, 32, 25, 255],
-        lineWidthUnits: 'pixels',
-        getLineWidth: 1.5,
-        pickable: false,
-      }),
-      labels('town-names', towns, 8, 18),
-      labels('capital-names', capitals, 14, 20),
-    ];
-  }
-
-  function nationLabelsLayer() {
-    const opacity = 1 - zoomDetailOpacity(viewZoom, -1);
-    if (!nationLabels.length || opacity <= 0) return null;
-    return new TextLayer({
-      id: 'nation-labels',
-      data: nationLabels,
-      opacity,
-      parameters: { depthCompare: 'always', depthWriteEnabled: false },
-      getPosition: (d) => d.position,
-      getText: (d) => d.text,
-      getSize: (d) => d.size,
-      sizeUnits: 'common',
-      getAngle: (d) => d.angle,
-      getColor: [16, 16, 16, 153],
-      getTextAnchor: 'middle',
-      getAlignmentBaseline: 'center',
-      ...NATION_LABEL_FONT,
-      characterSet: 'auto',
-      outlineWidth: 2,
-      outlineColor: [30, 25, 20, 210],
-      pickable: false,
-    });
-  }
-
   // Countdown chips over each producing factory; text changes every second.
   function factoryLabelLayer() {
     if (mapMode !== 'factories' || !factoriesList.length) return null;
@@ -1170,39 +1023,7 @@ function bootMap(initial) {
   }
 
   function resourceLayers() {
-    if (mapMode !== 'resources') return [];
-    const items = resourceData(data.world).filter(d => {
-      if (!resourceIcons.has(d.icon)) {
-        resourceIcons.set(d.icon, null);
-        const image = new Image();
-        image.src = resourceIconUrl(d.icon);
-        image.decode().then(() => {
-          resourceIcons.set(d.icon, {
-            id: d.icon, url: image.src,
-            width: image.naturalWidth, height: image.naturalHeight,
-          });
-          redraw();
-        }).catch(error => console.warn(`Resource icon ${d.icon}:`, error));
-      }
-      return resourceIcons.get(d.icon) !== null;
-    });
-    const iconSize = Math.max(6, Math.min(28, 96 * 2 ** viewZoom));
-    return [
-      new IconLayer({
-        id: 'resource-icons',
-        data: items,
-        getPosition: d => d.position,
-        getIcon: d => resourceIcons.get(d.icon),
-        getPixelOffset: d => [d.offset * (iconSize + 2), 0],
-        updateTriggers: { getPixelOffset: iconSize },
-        sizeUnits: 'common',
-        getSize: 96,
-        sizeMinPixels: 6,
-        sizeMaxPixels: 28,
-        textureParameters: PIXELATED,
-        pickable: true,
-      }),
-    ];
+    return mapMode === 'resources' ? resourceIcons.layers(resourceData(data.world), viewZoom) : [];
   }
 
   function showBuildings() {
@@ -1221,21 +1042,21 @@ function bootMap(initial) {
       ...spatialOverlays.outlineLayers(TERRITORY_BORDER_COLOR)
         .map(layer => fadeDetail(layer, territoryOpacity)),
       territoryRasterLayer(),
-      showChunkDetail ? fadeDetail(homesLayer(), chunkOpacity) : null,
+      showChunkDetail ? fadeDetail(homesLayer(displayIndex().homes), chunkOpacity) : null,
       ...(attacksLayer() || []),
       ...warzoneRingLayers(warzoneRing),
       ...highlightLayers(),
       portRingLayer(),
-      mapMode === 'resources' ? null : nationLabelsLayer(),
+      mapMode === 'resources' ? null : nationLabelsLayer(nationLabels, viewZoom),
       // Factories mode shows only producing factories, at every zoom.
       mapMode === 'factories' ? buildingBackplatesLayer(factoriesList)
         : showBuildings() ? buildingBackplatesLayer() : null,
       mapMode === 'factories' ? buildingsLayer(factoriesList)
         : showBuildings() ? buildingsLayer() : null,
       mapMode !== 'resources' && showLandmarks()
-        ? nationCapitalsLayer() : null,
+        ? capitalStarsLayer(capitalData(data.towns, data.world)) : null,
       ...(mapMode !== 'resources' && viewZoom >= overviewZoom(window.innerHeight) + TOWN_ZOOM_STEPS
-        ? townDetailLayers() : []),
+        ? townDetailLayers(otherTownData(data.towns, data.world), capitalData(data.towns, data.world)) : []),
       ...resourceLayers(),
       buildingLabelLayer(),
       factoryLabelLayer(),
@@ -1362,12 +1183,7 @@ function bootMap(initial) {
     },
     getTooltip: ({ object, layer }) => mapMode === 'resources'
       && layer?.id.startsWith('resource-icons-world-') && object?.tooltip
-      ? { html: object.tooltip, className: 'resource-tooltip', style: {
-        background: 'var(--panel)', color: 'var(--ink)',
-        border: '1px solid var(--edge)', padding: '10px 12px',
-        fontFamily: 'var(--font-family)', fontSize: '13px', lineHeight: '1.5',
-        whiteSpace: 'normal', maxWidth: 'min(300px, calc(100vw - 24px))',
-      } } : null,
+      ? { html: object.tooltip, className: 'resource-tooltip', style: TOOLTIP_STYLE } : null,
     onAfterRender: () => {
       // The background can render long before the worker finishes. Wait for
       // the prepared scene and its textures/font atlases to render as well.

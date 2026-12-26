@@ -8,3 +8,7 @@ export const TERRITORY_BORDER_STYLE = {
   widthUnits: 'common',
   widthScale: 4,
 };
+
+// The closest zoom, in CSS pixels per Minecraft block as a power of two.
+export const VIEW_MAX_ZOOM = 0;
+export const SCROLL_ZOOM_SPEED = 0.00135;

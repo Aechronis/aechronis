@@ -16,6 +16,7 @@ import net.aechronis.nodes.objects.Resident
 import net.aechronis.nodes.objects.TestTownSelection
 import net.aechronis.nodes.objects.TownFly
 import net.aechronis.nodes.objects.WaypointMenu
+import net.aechronis.nodes.season.SeasonTowns
 import net.aechronis.nodes.war.FlagWar
 import net.aechronis.nodes.war.HomeCaptureBan
 import net.aechronis.nodes.war.Warzone
@@ -120,6 +121,7 @@ object NodesPlayerJoinQuitListener {
         Resident.setOnline(resident, player)
         Nametag.onPlayerJoin(player)
         resident.createMinimap(player)
+        SeasonTowns.onJoin(resident)
         Warzone.onPlayerTerritoryChanged(player, net.aechronis.nodes.objects.Territory.fromPlayer(player))
         ModuleScheduler.scheduleNextTick {
             if (player.isOnline) TestTownSelection.showJoinDialog(player, resident)

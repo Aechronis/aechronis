@@ -30,6 +30,8 @@ import dev.kord.rest.builder.interaction.string
 import dev.kord.rest.builder.message.actionRow
 import dev.kord.rest.builder.message.allowedMentions
 import dev.kord.rest.builder.message.embed
+import dev.kord.rest.ratelimit.ParallelRequestRateLimiter
+import dev.kord.rest.request.KtorRequestHandler
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.forms.ChannelProvider
@@ -50,6 +52,7 @@ import net.aechronis.imagemaps.ImageMaps
 import net.aechronis.punishments.Punishments
 import java.net.URLEncoder
 import java.nio.file.Files
+import java.nio.file.Path
 
 internal object DiscordBot {
     suspend fun run(
@@ -64,18 +67,24 @@ internal object DiscordBot {
         schems: SchemUpload? = null,
         imageReview: Snowflake? = null,
         rankRoles: RankRoles? = null,
+        nations: NationApplications.Settings? = null,
+        /** Local port of the web pages' server, behind the public proxy. */
+        webPort: Int = 8766,
     ) {
         // Explicitly own the engine, including when Kord fails during construction.
         val engine = OkHttp.create()
         val http = HttpClient(engine)
         var kord: Kord? = null
         var punishments: PunishmentBridge? = null
-        var web: PasteWeb? = null
+        var web: LocalWeb? = null
         try {
             val client =
                 withTimeoutOrNull(30_000) {
                     Kord(token) {
                         httpClient = http
+                        // The default sends one request at a time, so waiting for one channel's rate limit would keep
+                        // every button and command from answering within Discord's three seconds.
+                        requestHandler { KtorRequestHandler(it.httpClient, ParallelRequestRateLimiter(), token = it.token) }
                         // The finally block below shuts Kord down. Its JVM shutdown hook would keep this
                         // module's classloader alive after every reload or restart.
                         enableShutdownHook = false
@@ -110,19 +119,22 @@ internal object DiscordBot {
                         "schemupload".takeIf { schems != null },
                         "imageupload".takeIf { imageReview != null },
                     )
-            if (pastes != null) {
+            if (pastes != null || nations?.plannerPage != null) {
                 web =
                     try {
-                        PasteWeb.start(pastes.webPort, pastes) { order, draft, placement ->
-                            pastes.ticketOf[order.id] = draft.channel
-                            postForStaff(pastes, client, order, placement.map, draft.paid intersect order.allowance)
-                        }
+                        LocalWeb(webPort)
                     } catch (error: Exception) {
-                        System.err.println(
-                            "[Discord] Paste picker could not listen on port ${pastes.webPort} (${error.javaClass.simpleName})",
-                        )
+                        System.err.println("[Discord] Web pages could not listen on port $webPort (${error.javaClass.simpleName})")
                         null
                     }
+            }
+            if (pastes != null) {
+                web?.let {
+                    PasteWeb(pastes) { order, draft, placement ->
+                        pastes.ticketOf[order.id] = draft.channel
+                        postForStaff(pastes, client, order, placement.map, draft.paid intersect order.allowance)
+                    }.register(it.server)
+                }
                 client.on<ButtonInteractionCreateEvent>(scope = scope) {
                     val parts = interaction.componentId.split(":", limit = 2)
                     if (parts.size != 2 || parts[0] !in setOf("paste-approve", "paste-reject")) return@on
@@ -510,6 +522,24 @@ internal object DiscordBot {
             println("[Discord] Registered ${names.size} slash commands, including /link, $commandScope")
             if (schems != null && schemGuild != guildId) println("[Discord] /schemupload registered in guild $schemGuild")
             rankRoles?.let { scope.launch { it.run(client) } }
+            if (nations != null) {
+                try {
+                    val nationStore = NationStore(Path.of("discord", "nations.json"))
+                    NationApplications(
+                        nations,
+                        nationStore,
+                        client,
+                        scope,
+                        http,
+                        TownPlanStore(Path.of("discord", "town-plans.json"), nationStore::leaders),
+                        web?.server,
+                    ).start()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    System.err.println("[Discord] Nation applications disabled (${error.message})")
+                }
+            }
             client.login { intents = Intents(Intent.Guilds, Intent.GuildModeration) }
         } catch (error: CancellationException) {
             throw error

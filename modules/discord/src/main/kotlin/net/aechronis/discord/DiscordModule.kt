@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit
 
 class DiscordModule : AechronisModule {
     override val id = "discord"
-    override val dependencies = setOf("nodes", "luckperms", "economy", "worldedit", "punishments", "imagemaps")
+    override val dependencies = setOf("nodes", "luckperms", "economy", "worldedit", "punishments", "imagemaps", "whitelist")
 
     private var job: Job? = null
 
@@ -51,7 +51,7 @@ class DiscordModule : AechronisModule {
                 ?.toULongOrNull()
                 ?.takeIf { it > 0u }
                 ?.let(::Snowflake)
-        // Public base of the web chunk picker, e.g. https://map.aechronis.net/paste/ proxied to the local port.
+        // Public base of the web chunk picker and the town planner, e.g. https://map.aechronis.net/paste/ proxied to the local port.
         val webUrl =
             System
                 .getenv("DISCORD_PASTE_WEB_URL")
@@ -72,7 +72,7 @@ class DiscordModule : AechronisModule {
                 println("[Discord] /paste disabled: set DISCORD_PASTE_WEB_URL to the public address of the chunk picker")
                 null
             } else {
-                PasteOrders(links, context.instance, staffChannel, webUrl, webPort)
+                PasteOrders(links, context.instance, staffChannel, webUrl)
             }
         val punishmentLog =
             System
@@ -111,8 +111,23 @@ class DiscordModule : AechronisModule {
                 null
             }
         if (rankRoles == null) println("[Discord] Rank roles disabled: set DISCORD_GUILD_ID and DISCORD_RANK_ROLES=group=roleId,...")
+        val nations = NationApplications.Settings.fromEnvironment(adminRole, webUrl)
         scope.launch {
-            DiscordBot.run(token, guildId, scope, links, commands, pastes, punishmentLog, adminRole, schems, staffChannel, rankRoles)
+            DiscordBot.run(
+                token,
+                guildId,
+                scope,
+                links,
+                commands,
+                pastes,
+                punishmentLog,
+                adminRole,
+                schems,
+                staffChannel,
+                rankRoles,
+                nations,
+                webPort,
+            )
         }
     }
 

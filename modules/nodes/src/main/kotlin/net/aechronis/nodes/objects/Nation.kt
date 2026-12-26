@@ -176,6 +176,23 @@ class Nation(
             return Result.success(town)
         }
 
+        /**
+         * Swaps all of [nation]'s towns for the ones [create] returns, the first of which becomes the capital.
+         * The nation stays registered throughout; destroying its last town the normal way would dissolve it.
+         * The caller has already checked that nothing can fail.
+         */
+        internal fun replaceTowns(nation: Nation, create: () -> List<Town>) = synchronized(Nodes.occupationPersistenceLock) {
+            val previous = nation.towns.toList()
+            previous.forEach { assignTown(it, null) }
+            previous.forEach(Town::destroy)
+            val created = create()
+            created.forEach { assignTown(it, nation) }
+            nation.capital = created.first()
+            Town.initializeCapitalLives(nation.capital)
+            nation.needsUpdate()
+            membershipChanged()
+        }
+
         fun setColor(nation: Nation, r: Int, g: Int, b: Int) {
             nation.color = Color(r, g, b)
             nation.needsUpdate()

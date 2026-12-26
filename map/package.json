@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "scripts": {
-    "test": "npm run build",
+    "test": "node --test dev/planner.test.mjs && npm run build",
     "start": "vite --open",
     "build": "vite build",
     "preview": "vite preview"

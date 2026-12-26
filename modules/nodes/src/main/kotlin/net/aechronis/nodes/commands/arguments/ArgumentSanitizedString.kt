@@ -8,7 +8,9 @@ object ArgumentSanitizedString {
     /**
      * Creates an argument that returns the string, sanitized and validated.
      */
-    fun create(id: String): Argument<String> = ArgumentType.String(id).map { input ->
+    fun create(id: String): Argument<String> = ArgumentType.String(id).map(::sanitize)
+
+    internal fun sanitize(input: String): String {
         if (input.length > 32) {
             throw ArgumentSyntaxException("String must be 32 characters or less", input, 1)
         }
@@ -20,6 +22,6 @@ object ArgumentSanitizedString {
         var inputEscaped = input.replace("$", "$$")
         inputEscaped = inputEscaped.replace("%", "%%")
 
-        inputEscaped
+        return inputEscaped
     }
 }

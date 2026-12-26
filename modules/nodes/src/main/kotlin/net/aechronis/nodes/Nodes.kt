@@ -72,6 +72,7 @@ import net.aechronis.nodes.objects.TownFly
 import net.aechronis.nodes.objects.TownMembershipRequests
 import net.aechronis.nodes.objects.Trains
 import net.aechronis.nodes.objects.WaypointMenu
+import net.aechronis.nodes.season.SeasonTowns
 import net.aechronis.nodes.serdes.Deserializer
 import net.aechronis.nodes.serdes.WorldSaveState
 import net.aechronis.nodes.tasks.IncomeCalculator
@@ -546,6 +547,7 @@ object Nodes {
                 Warzone.load()
             }
             Building.all().forEach { it.getSaveState() }
+            SeasonTowns.load()
             loaded = true
             return true
         } finally {

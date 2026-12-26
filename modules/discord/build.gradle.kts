@@ -2,6 +2,7 @@ import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 // The server owns coroutine dispatchers; this module owns and cancels its jobs.
@@ -25,7 +26,15 @@ dependencies {
     compileOnly(project(":modules:punishments"))
     compileOnly(project(":modules:worldedit"))
     compileOnly(project(":modules:utils"))
+    compileOnly(project(":modules:whitelist"))
     compileOnly(libs.luckperms.api)
     add("moduleImplementation", libs.kord)
     add("moduleImplementation", libs.ktor.okhttp)
+    testImplementation(kotlin("test"))
+    testImplementation(project(":server"))
+    testImplementation(project(":modules:nodes"))
+}
+
+tasks.test {
+    useJUnitPlatform()
 }

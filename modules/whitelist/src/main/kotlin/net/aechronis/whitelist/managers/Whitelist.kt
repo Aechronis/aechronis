@@ -6,6 +6,7 @@ import net.aechronis.server.hasPermission
 import net.aechronis.server.modules.ModulePermissions
 import net.kyori.adventure.text.Component
 import net.minestom.server.MinecraftServer
+import net.minestom.server.entity.Player
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.UUID
@@ -88,14 +89,26 @@ object Whitelist {
     }
 
     fun enforce() {
-        enabled = true
-        saveState()
+        setEnabled(true)
+        kickDenied(MinecraftServer.getConnectionManager().onlinePlayers)
+    }
 
-        for (player in MinecraftServer.getConnectionManager().onlinePlayers) {
-            if (!isWhitelisted(player.uuid, player.username)) {
-                player.kick(Component.text("You are not whitelisted on this server"))
-            }
-        }
+    internal fun setEnabled(value: Boolean) {
+        enabled = value
+        saveState()
+    }
+
+    /** Whether an enabled whitelist lets this player in: listed here, or approved while leader launch is open. */
+    internal fun admits(
+        uuid: UUID,
+        name: String,
+    ): Boolean = isWhitelisted(uuid, name) || LeaderLaunch.allows(uuid)
+
+    internal fun denial(): Component =
+        Component.text(if (LeaderLaunch.isOpen) LeaderLaunch.KICK_MESSAGE else "You are not whitelisted on this server")
+
+    internal fun kickDenied(players: Collection<Player>) {
+        players.filterNot { admits(it.uuid, it.username) }.forEach { it.kick(denial()) }
     }
 
     private fun findEntry(

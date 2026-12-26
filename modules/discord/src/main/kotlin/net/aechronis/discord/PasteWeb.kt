@@ -14,25 +14,21 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.util.UUID
-import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
 /**
  * The web chunk picker. Each draft's random id is its link's only secret, so anyone holding the link
- * acts as that player; Discord hands it out ephemerally. Listens on loopback behind the public proxy.
+ * acts as that player; Discord hands it out ephemerally.
  */
-internal class PasteWeb private constructor(
-    private val server: HttpServer,
-    private val executor: ExecutorService,
+internal class PasteWeb(
     private val pastes: PasteOrders,
     /** Posts the order for staff; throwing means the post failed and the order is withdrawn. */
     private val submit: suspend (PasteOrders.Order, PasteOrders.Draft, PasteOrders.Placement) -> Unit,
-) : AutoCloseable {
+) {
     private val page = PasteWeb::class.java.getResourceAsStream("/paste/index.html")!!.use { it.readBytes() }
 
-    override fun close() {
-        server.stop(0)
-        executor.shutdownNow()
+    fun register(server: HttpServer) {
+        server.createContext("/paste/", ::handle)
     }
 
     private fun handle(exchange: HttpExchange) {
@@ -266,21 +262,25 @@ internal class PasteWeb private constructor(
         exchange.responseBody.write(body)
     }
 
-    companion object {
-        private const val MAX_BODY = 64 * 1024
+    private companion object {
+        const val MAX_BODY = 64 * 1024
+    }
+}
 
-        fun start(
-            port: Int,
-            pastes: PasteOrders,
-            submit: suspend (PasteOrders.Order, PasteOrders.Draft, PasteOrders.Placement) -> Unit,
-        ): PasteWeb {
-            val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
-            val executor = Executors.newVirtualThreadPerTaskExecutor()
-            val web = PasteWeb(server, executor, pastes, submit)
-            server.executor = executor
-            server.createContext("/paste/", web::handle)
-            server.start()
-            return web
-        }
+/** The bot's web server. Listens on loopback behind the public proxy. */
+internal class LocalWeb(
+    port: Int,
+) : AutoCloseable {
+    val server: HttpServer = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0)
+    private val executor = Executors.newVirtualThreadPerTaskExecutor()
+
+    init {
+        server.executor = executor
+        server.start()
+    }
+
+    override fun close() {
+        server.stop(0)
+        executor.shutdownNow()
     }
 }

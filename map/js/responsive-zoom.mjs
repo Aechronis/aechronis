@@ -1,3 +1,5 @@
+import { MAP_BOUNDS } from './map-config.mjs';
+
 // Responsive coverage is measured against a 1920 CSS-pixel-wide viewport.
 // CSS pixels, rather than device pixels, keep high-DPI displays consistent.
 export const ZOOM_REFERENCE_WIDTH = 1920;
@@ -28,4 +30,13 @@ export function resizeScreenZoom(viewState, oldWidth, newWidth, baseMin, baseMax
   const zoom = currentZoom(viewState) + screenZoomOffset(newWidth) - screenZoomOffset(oldWidth);
   return clampScreenZoom({ ...viewState, zoom, zoomX: zoom, zoomY: zoom,
   }, newWidth, baseMin, baseMax);
+}
+
+export function overviewZoom(height) {
+  return Math.log2(Math.max(1, height) / (MAP_BOUNDS[3] - MAP_BOUNDS[1]));
+}
+
+export function minimumViewZoom(width, height) {
+  // Convert the height-fitting limit to the width-relative zoom convention.
+  return overviewZoom(height) - screenZoomOffset(width);
 }

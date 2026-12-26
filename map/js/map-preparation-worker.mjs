@@ -1,40 +1,16 @@
-import { MapPreparation, buildPreparedRasters } from './map-preparation.mjs';
+import { MapPreparation, buildPreparedRasters, packBucket, collectBuffers } from './map-preparation.mjs';
 import { serializeIndex } from './data-index.mjs';
 import { fetchJsonUpdate } from './data-refresh.mjs';
-import fontUrl from '../css/fonts/CormorantGaramond.woff2?url';
+import { labelFontReady } from './label-font.mjs';
 
 const preparation = new MapPreparation();
 let data;
 let initialWorld;
 let initialFetch = true;
 let lastIndex, lastOpacity, lastBuckets;
-const fontsReady = (async () => {
-  try {
-    const font = new FontFace('Cormorant Garamond', `url(${fontUrl})`, { weight: '600' });
-    self.fonts.add(await font.load());
-  } catch (error) { console.warn('Map worker font:', error); }
-})();
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-function packLines(lines, transfer) {
-  const source = new Float32Array(lines.length * 2), target = new Float32Array(lines.length * 2);
-  lines.forEach((line, i) => {
-    source[i * 2] = line.x0; source[i * 2 + 1] = line.z0;
-    target[i * 2] = line.x1; target[i * 2 + 1] = line.z1;
-  });
-  transfer.push(source.buffer, target.buffer);
-  return { length: lines.length, attributes: {
-    getSourcePosition: { value: source, size: 2 }, getTargetPosition: { value: target, size: 2 },
-  } };
-}
-function collectBuffers(value, transfer, seen = new Set()) {
-  if (!value || typeof value !== 'object' || seen.has(value)) return;
-  seen.add(value);
-  if (ArrayBuffer.isView(value)) { if (!seen.has(value.buffer)) { seen.add(value.buffer); transfer.push(value.buffer); } }
-  else if (value instanceof Map) for (const item of value.values()) collectBuffers(item, transfer, seen);
-  else for (const item of Object.values(value)) collectBuffers(item, transfer, seen);
-}
 async function prepare(nextData, initial) {
-  await fontsReady;
+  await labelFontReady;
   const prepared = preparation.prepare(nextData);
   const stable = prepared.index.owner.cells === lastIndex?.owner.cells;
   const dirtyOpacity = Object.fromEntries(Object.entries(prepared.opacity).filter(([boundary, value]) =>
@@ -44,10 +20,7 @@ async function prepare(nextData, initial) {
   const buckets = new Map([...prepared.buckets].flatMap(([key, bucket]) => {
     const old = stable && lastBuckets?.get(key);
     if (old && old.grid === bucket.grid && old.mergedOutlines === bucket.mergedOutlines) return [];
-    return [[key, { id: bucket.id, x: bucket.x, z: bucket.z,
-      left: bucket.left, top: bucket.top, right: bucket.right, bottom: bucket.bottom,
-      packedOutlines: packLines(bucket.mergedOutlines, transfer), packedGrid: packLines(bucket.grid, transfer),
-    }]];
+    return [[key, packBucket(bucket, transfer)]];
   }));
   const wire = structuredClone({ index: serializeIndex(prepared.index, { includeCells: !stable }),
     opacity: Object.fromEntries(Object.entries(dirtyOpacity).map(([key, value]) => [key, value.state])),

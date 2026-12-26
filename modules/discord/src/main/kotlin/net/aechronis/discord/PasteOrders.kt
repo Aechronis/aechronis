@@ -57,8 +57,6 @@ internal class PasteOrders(
     val staffChannel: Snowflake,
     /** Public base of the web chunk picker; a draft's link is this plus its id. */
     val webUrl: String,
-    /** Local port the picker listens on, behind the public proxy. */
-    val webPort: Int,
     private val dir: Path = Path.of("discord", "pastes"),
     private val history: PasteHistory = PasteHistory(dir.resolve("history.json")),
 ) {

@@ -122,14 +122,14 @@ class Town(
 
         fun relationshipOfPlayerToPlayer(player: Player, other: Player): DiplomaticRelationship = relationshipOfTownToTown(fromPlayer(player), fromPlayer(other))
 
-        fun create(name: String, territory: Territory, leader: Resident?): Result<Town> {
+        fun create(name: String, territory: Territory, leader: Resident?, uuid: UUID = UUID.randomUUID()): Result<Town> {
             val spawnpoint = leader?.player()?.position ?: Territory.defaultSpawnLocation(territory)
             if (fromName(name) != null) return Result.failure(ErrorTownExists)
             if (territory.town != null) return Result.failure(ErrorTerritoryOwned)
             if (Outposts.contains(territory)) return Result.failure(ErrorTerritoryIsOutpost)
             if (Warzone.isRegistered(territory)) return Result.failure(ErrorTerritoryIsWarzone)
             if (leader?.town != null) return Result.failure(ErrorPlayerHasTown)
-            val town = Town(UUID.randomUUID(), name, territory.id, leader, spawnpoint)
+            val town = Town(uuid, name, territory.id, leader, spawnpoint)
             territory.town = town
             if (leader != null) {
                 TownMembershipRequests.cancel(leader)
@@ -265,16 +265,11 @@ class Town(
             if (nation != null) {
                 if (nation.towns.size == 1) Nation.destroy(nation) else Nation.removeTown(nation, town)
             }
-            town.territories.forEach { territoryId ->
-                Territory.fromId(territoryId)?.let { territory ->
-                    release(territory)
-                    territory.town = null
-                }
-            }
+            val territories = town.territories.mapNotNull(Territory::fromId)
+            releaseAll(territories)
+            territories.forEach { it.town = null }
             FlagWar.clearOccupationsBy(town)
-            town.captured.toList().forEach { territoryId ->
-                Territory.fromId(territoryId)?.let(::release)
-            }
+            releaseAll(town.captured.mapNotNull(Territory::fromId))
             town.residents.toList().forEach { resident -> removeResident(town, resident) }
             TownMembershipRequests.cancelTown(town)
             towns.remove(town.name)
