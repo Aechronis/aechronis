@@ -7,12 +7,23 @@ import net.kyori.adventure.text.Component
 import net.minestom.server.command.CommandSender
 import net.minestom.server.item.Material
 
-// tier -> max warp distance in blocks
+// tier -> max warp distance in blocks (used for colonization reach)
 val PORT_TIER_WARP_DIST: Map<Int, Int> = mapOf(
     1 to 2500,
     2 to 5000,
     3 to 10000,
 )
+
+// 12 ms per block: 2500 blocks = 30s, 5000 blocks = 60s, 10000 blocks = 120s
+internal fun portWarpTimeMs(distanceBlocks: Double, tier: Int): Long {
+    val baseMs = distanceBlocks * 12.0
+    val divisor = when (tier) {
+        2 -> 1.5
+        3 -> 3.0
+        else -> 1.0
+    }
+    return (baseMs / divisor).toLong().coerceAtLeast(1L)
+}
 
 // tier -> fish produced per income period
 private val PORT_TIER_INCOME: Map<Int, Map<Material, Double>> = mapOf(
@@ -72,7 +83,7 @@ class Port(
     override fun printInfo(sender: CommandSender) {
         Message.print(sender, "${ChatColor.AQUA}${ChatColor.BOLD}Port ${this.name}:")
         Message.print(sender, "${ChatColor.AQUA}- Chunk: (${this.chunkX}, ${this.chunkZ})")
-        Message.print(sender, "${ChatColor.AQUA}- Tier: ${this.tier} ${ChatColor.GRAY}(warp range $maxWarpDistance blocks)")
+        Message.print(sender, "${ChatColor.AQUA}- Tier: ${this.tier} ${ChatColor.GRAY}(colonization reach $maxWarpDistance blocks)")
 
         if (this.isPublic) {
             Message.print(sender, "${ChatColor.AQUA}- Public")

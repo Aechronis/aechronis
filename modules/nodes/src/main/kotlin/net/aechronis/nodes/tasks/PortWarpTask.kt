@@ -88,7 +88,8 @@ class PortWarpTask(
                     Message.announcement(player, "${ChatColor.GREEN}Warped to ${destination.name}")
                 } else {
                     val progress: Double = 1.0 - (time.toDouble() / timeWarp.toDouble())
-                    Message.announcement(player, "Warping ${ChatColor.GREEN}${progressBar(progress)}")
+                    val secondsLeft = ((time + 999) / 1000).toInt()
+                    Message.announcement(player, "Warping ${ChatColor.GREEN}${progressBar(progress)} ${ChatColor.GRAY}${secondsLeft}s")
                 }
             }
         }
