@@ -1,7 +1,10 @@
 package net.aechronis.grimac
 
 import ac.grim.grimac.GrimAPI
+import ac.grim.grimac.api.event.events.GrimJoinEvent
+import ac.grim.grimac.manager.player.handlers.DefaultResyncHandler
 import ac.grim.grimac.platform.minestom.GrimMinestom
+import ac.grim.grimac.player.GrimPlayer
 import com.github.retrooper.packetevents.PacketEvents
 import net.aechronis.server.Permissions
 import net.aechronis.server.modules.AechronisModule
@@ -44,6 +47,9 @@ class GrimModule : AechronisModule {
                 .build()
         runtime = grim
         grim.start()
+        GrimAPI.INSTANCE.eventBus
+            .get(GrimJoinEvent::class.java)
+            .onJoin(GrimAPI.INSTANCE.grimPlugin) { user -> queueResyncs(user as GrimPlayer) }
         passengerDisabler = registerDisabler(passengerExempt::contains)
         passengerTask =
             ModuleScheduler
@@ -65,6 +71,11 @@ class GrimModule : AechronisModule {
         passengerUntil.clear()
         runtime?.close()
         runtime = null
+    }
+
+    /** Leaves resyncs off when Grim's config turned them off. */
+    private fun queueResyncs(player: GrimPlayer) {
+        if (player.resyncHandler is DefaultResyncHandler) player.resyncHandler = QueuedResyncHandler(player)
     }
 
     /**
@@ -103,14 +114,15 @@ class GrimModule : AechronisModule {
             return AutoCloseable { disablers -= disabled }
         }
 
-        /** Applies a disabler change now instead of at Grim's next periodic permission refresh. */
+        /** Applies a disabler change right away, without waiting for it, instead of at Grim's next periodic permission refresh. */
         fun refresh(player: Player) {
             // Grim's UUID lookup relies on PacketEvents seeing login success, which happens before the
             // Minestom transport attaches, so it never finds anyone. Resolve through the connection instead.
             val user = PacketEvents.getAPI().playerManager.getUser(player) ?: return
-            GrimAPI.INSTANCE.playerDataManager
-                .getPlayer(user)
-                ?.updatePermissions()
+            val grim = GrimAPI.INSTANCE.playerDataManager.getPlayer(user) ?: return
+            // Grim waits for the player's event loop here, which would stall the tick. It reads the permissions
+            // once there, so refreshes that overlap still end on the current state.
+            Thread.startVirtualThread(grim::updatePermissions)
         }
     }
 }

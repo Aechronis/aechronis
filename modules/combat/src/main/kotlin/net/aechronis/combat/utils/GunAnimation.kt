@@ -430,8 +430,14 @@ internal object GunAnimation {
         // Players with gun animations off share the timing above, but never see its clips.
         if (hasStaticGuns(player) || item == player.itemInMainHand) return
         if (!ModelManager.syncShaderTime(player, age)) return
+        val instance = checkNotNull(player.instance)
         for (viewer in player.viewers) {
-            if (viewer !== player && viewer.isOnline && viewer.instance === player.instance && !hasStaticGuns(viewer)) {
+            if (viewer !== player &&
+                viewer.isOnline &&
+                viewer.instance === instance &&
+                !hasStaticGuns(viewer) &&
+                !ModelManager.hasShaderTime(viewer, instance, age)
+            ) {
                 ModelManager.syncShaderTime(viewer, age)
             }
         }

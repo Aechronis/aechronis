@@ -16,10 +16,9 @@ import java.util.concurrent.Executor
 import java.util.concurrent.ForkJoinPool
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeoutException
-import java.util.concurrent.locks.ReentrantLock
+import java.util.concurrent.atomic.LongAdder
 import java.util.function.Consumer
 import java.util.function.Supplier
-import kotlin.concurrent.withLock
 
 internal class ModuleResourceScope(
     val classLoader: ClassLoader,
@@ -45,26 +44,29 @@ internal class ModuleResourceScope(
     private val tasks = linkedSetOf<TrackedTask>()
     private val attachedEventNodes = Collections.newSetFromMap(IdentityHashMap<EventNode<out Event>, Boolean>())
     private val lifecycleLock = Any()
-    private val eventLock = ReentrantLock()
-    private val eventsIdle = eventLock.newCondition()
 
     @Volatile
     var published = true
 
     private var acceptingTasks = true
+
+    @Volatile
     private var acceptingEvents = true
+
+    @Volatile
     private var callbacksPaused = false
-    private var activeEvents = 0
+
+    // Every module callback on every thread is counted, so the counters must not contend.
+    private val enteredEvents = LongAdder()
+    private val completedEvents = LongAdder()
 
     fun <E : Event> addListener(
         eventType: Class<E>,
         listener: Consumer<E>,
     ) {
-        eventLock.withLock {
-            check(acceptingEvents) { "Module generation is unloading" }
-            eventNode.addListener(eventType) { event ->
-                dispatchEvent(Runnable { listener.accept(event) })
-            }
+        check(acceptingEvents) { "Module generation is unloading" }
+        eventNode.addListener(eventType) { event ->
+            dispatchEvent(Runnable { listener.accept(event) })
         }
     }
 
@@ -99,10 +101,7 @@ internal class ModuleResourceScope(
         rejected: T,
         callback: () -> T,
     ): T {
-        eventLock.withLock {
-            if (!acceptingEvents || (!published && !ModuleRuntime.isLifecycleCallback())) return rejected
-            activeEvents += 1
-        }
+        if (!enter { acceptingEvents && (published || ModuleRuntime.isLifecycleCallback()) }) return rejected
 
         return try {
             withContextClassLoader(classLoader, callback)
@@ -116,13 +115,10 @@ internal class ModuleResourceScope(
      * ensures quiescence also waits for callbacks that are queued but have not started yet.
      */
     fun runAsync(callback: Runnable): CompletableFuture<Void> {
-        eventLock.withLock {
-            if (!acceptingEvents || (callbacksPaused && !ModuleRuntime.isLifecycleCallback())) {
-                return CompletableFuture.failedFuture(
-                    RejectedExecutionException("Module generation is unloading"),
-                )
-            }
-            activeEvents += 1
+        if (!enter { acceptingEvents && (!callbacksPaused || ModuleRuntime.isLifecycleCallback()) }) {
+            return CompletableFuture.failedFuture(
+                RejectedExecutionException("Module generation is unloading"),
+            )
         }
 
         return try {
@@ -146,60 +142,66 @@ internal class ModuleResourceScope(
         }
     }
 
+    /**
+     * Counts the callback before the deciding check. Quiescence closes admission before it reads the
+     * count, so either it sees this callback or this callback sees admission closed.
+     */
+    private inline fun enter(admitted: () -> Boolean): Boolean {
+        if (!admitted()) return false
+        enteredEvents.increment()
+        if (admitted()) return true
+        completeCallback()
+        return false
+    }
+
     private fun completeCallback() {
-        eventLock.withLock {
-            activeEvents -= 1
-            if (activeEvents == 0) eventsIdle.signalAll()
+        completedEvents.increment()
+    }
+
+    /** Call only after closing admission. Returns false on timeout. */
+    private fun awaitIdle(timeout: Duration): Boolean {
+        val deadline = System.nanoTime() + timeout.toNanos()
+        // Completions are read first: a callback still running then is missing from them but not from the entries.
+        while (completedEvents.sum() != enteredEvents.sum()) {
+            if (System.nanoTime() - deadline >= 0L) return false
+            Thread.sleep(1)
         }
+        return true
     }
 
     fun rejectCallbacks() {
-        eventLock.withLock { acceptingEvents = false }
+        acceptingEvents = false
     }
 
     /** Temporarily drain a surviving dependency while its contributed registrations change. */
     fun pauseCallbacks(): AutoCloseable {
-        eventLock.withLock {
-            check(acceptingEvents && published) { "Module callbacks cannot be paused in this state" }
-            published = false
-            callbacksPaused = true
-            try {
-                var remaining = EVENT_QUIESCE_TIMEOUT.toNanos()
-                while (activeEvents != 0) {
-                    if (remaining <= 0L) throw TimeoutException("Module callbacks did not pause within $EVENT_QUIESCE_TIMEOUT")
-                    remaining = eventsIdle.awaitNanos(remaining)
-                }
-            } catch (error: Throwable) {
-                published = true
-                callbacksPaused = false
-                throw error
-            }
+        check(acceptingEvents && published) { "Module callbacks cannot be paused in this state" }
+        published = false
+        callbacksPaused = true
+        try {
+            if (!awaitIdle(EVENT_QUIESCE_TIMEOUT)) throw TimeoutException("Module callbacks did not pause within $EVENT_QUIESCE_TIMEOUT")
+        } catch (error: Throwable) {
+            published = true
+            callbacksPaused = false
+            throw error
         }
         return AutoCloseable {
-            eventLock.withLock {
-                callbacksPaused = false
-                if (acceptingEvents) published = true
-            }
+            callbacksPaused = false
+            if (acceptingEvents) published = true
         }
     }
 
     fun quiesceEvents(timeout: Duration = EVENT_QUIESCE_TIMEOUT) {
         require(!timeout.isNegative && !timeout.isZero) { "Event quiescence timeout must be positive" }
-        eventLock.withLock {
-            acceptingEvents = false
-            var remaining = timeout.toNanos()
-            while (activeEvents != 0) {
-                if (remaining <= 0L) {
-                    throw TimeoutException("Module events did not quiesce within $timeout")
-                }
-                try {
-                    remaining = eventsIdle.awaitNanos(remaining)
-                } catch (error: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    throw IllegalStateException("Interrupted while waiting for module events to quiesce", error)
-                }
+        acceptingEvents = false
+        val idle =
+            try {
+                awaitIdle(timeout)
+            } catch (error: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IllegalStateException("Interrupted while waiting for module events to quiesce", error)
             }
-        }
+        if (!idle) throw TimeoutException("Module events did not quiesce within $timeout")
     }
 
     fun track(

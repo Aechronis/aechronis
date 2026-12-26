@@ -182,6 +182,7 @@ private fun startMinecraftServer(
         // keep the server joinable when an iteration is intentionally disabled
         event.spawningInstance = Server.instance
     }
+    PositionSync.install(Server.eventNode)
 
     // create instance
     val worldPath = Path.of("world")

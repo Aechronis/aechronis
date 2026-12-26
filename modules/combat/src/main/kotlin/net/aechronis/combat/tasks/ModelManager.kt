@@ -204,6 +204,16 @@ object ModelManager {
         return true
     }
 
+    /** Whether [player] already got this tick's gun clock, which every gun animating in view shares. */
+    internal fun hasShaderTime(
+        player: Player,
+        instance: Instance,
+        worldAge: Long,
+    ): Boolean {
+        val clock = shaderClocks[player] ?: return false
+        return clock.animated && clock.instance === instance && clock.worldAge == worldAge
+    }
+
     internal fun shaderTimePacket(
         player: Player,
         worldAge: Long,

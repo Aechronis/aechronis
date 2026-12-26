@@ -69,4 +69,9 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     // Shared coroutine worker pools must not retain a reloadable module classloader.
     implementation(libs.kotlinx.coroutines.core)
+    testImplementation(kotlin("test"))
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
