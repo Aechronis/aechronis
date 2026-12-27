@@ -21,5 +21,8 @@
   },
   "dependencies": {
     "three": "^0.186.1"
+  },
+  "overrides": {
+    "vite": "6.4.6"
   }
 }
