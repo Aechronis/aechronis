@@ -3,9 +3,11 @@ package net.aechronis.combat.utils
 import net.aechronis.combat.Combat
 import net.aechronis.combat.CombatConfig
 import net.aechronis.combat.EnchantConfig
+import net.aechronis.combat.listeners.BurnListener
 import net.aechronis.combat.objects.ArmorPiece
 import net.aechronis.combat.objects.Item
 import net.aechronis.combat.objects.Melee
+import net.aechronis.combat.objects.Throwable
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.text.Component
 import net.minestom.server.MinecraftServer
@@ -22,7 +24,6 @@ import net.minestom.server.item.enchant.Enchantment
 import net.minestom.server.registry.RegistryKey
 import net.minestom.server.registry.RegistryTag
 import java.util.concurrent.ThreadLocalRandom
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -77,6 +78,8 @@ object Enchants {
             enchantment in toolEnchants -> null
             enchantment in armorEnchants ->
                 if (wearable) null else "it only works on worn armor"
+            enchantment == Enchantment.POWER ->
+                if (item is Throwable && item.vanillaArrow) null else "it only works on combat bows"
             enchantment !in meleeEnchants && enchantment !in hooks -> "it has no effect on this server"
             melee == null -> "it only works on combat melee weapons"
             enchantment == Enchantment.SWEEPING_EDGE && !melee.sweepable -> "this weapon cannot sweep"
@@ -120,6 +123,18 @@ object Enchants {
         level: Int,
         config: EnchantConfig = this.config,
     ): Double = if (level <= 0) 0.0 else config.sharpnessPerLevel * level + config.sharpnessBase
+
+    /** What Sharpness multiplies the weapon's own damage by, before [sharpnessBonus]. */
+    internal fun sharpnessMultiplier(
+        level: Int,
+        config: EnchantConfig = this.config,
+    ): Double = 1.0 + config.sharpnessSharePerLevel * level
+
+    /** What Power multiplies an arrow's damage by. */
+    internal fun powerMultiplier(
+        level: Int,
+        config: EnchantConfig = this.config,
+    ): Float = if (level <= 0) 1F else (1.0 + config.powerPerLevel * level + config.powerBase).toFloat()
 
     /** Sweeping attack damage before cooldown: 1, plus Sweeping Edge's share of the weapon damage. */
     internal fun sweepDamage(
@@ -189,12 +204,7 @@ object Enchants {
         val ticks = (level * config.fireAspectTicksPerLevel * (1.0 - reduction).coerceAtLeast(0.0)).roundToInt()
         if (ticks <= 0) return
 
-        target.fireTicks = max(target.fireTicks, ticks)
-        if (target is Player) {
-            val state = Combat.playerStates.getOrCreate(target)
-            state.igniter = attacker
-            state.igniterWeapon = weapon.get(DataComponents.CUSTOM_NAME)
-        }
+        BurnListener.ignite(target, ticks, attacker, weapon.get(DataComponents.CUSTOM_NAME))
     }
 
     /** The victim's armor may hurt a melee attacker back. */

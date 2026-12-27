@@ -1,11 +1,13 @@
 package net.aechronis.combat.listeners
 
 import net.aechronis.combat.Combat
+import net.aechronis.combat.objects.ArmorPiece
 import net.aechronis.combat.objects.Item
 import net.aechronis.combat.objects.Melee
 import net.aechronis.combat.objects.VehicleRegistry
 import net.aechronis.combat.utils.CombatDamageKind
 import net.aechronis.combat.utils.Enchants
+import net.aechronis.combat.utils.Knockback
 import net.aechronis.combat.utils.MeleeHit
 import net.aechronis.combat.utils.isPartialHit
 import net.aechronis.combat.utils.withCombatAttribution
@@ -26,18 +28,13 @@ import net.minestom.server.event.player.PlayerHandAnimationEvent
 import net.minestom.server.event.player.PlayerTickEvent
 import net.minestom.server.item.enchant.Enchantment
 import net.minestom.server.network.packet.server.play.EntityAnimationPacket
-import net.minestom.server.network.packet.server.play.EntityVelocityPacket
 import net.minestom.server.particle.Particle
 import net.minestom.server.potion.PotionEffect
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.sin
-import kotlin.math.sqrt
-import kotlin.random.Random
 
 object MeleeListener {
-    private const val TICKS_PER_SECOND = 20.0
     private const val SPRINT_KNOCKBACK = 0.5
     private const val SWEEP_KNOCKBACK = 0.4
     private const val SWEEP_RANGE = 3.0
@@ -49,7 +46,7 @@ object MeleeListener {
         if (target.isDead || (target as? Player)?.gameMode == GameMode.SPECTATOR) return
 
         val currentTime = System.currentTimeMillis()
-        val melee = Item.getFromItemStack(attacker.itemInMainHand) as? Melee ?: return
+        val melee = Melee.of(attacker.itemInMainHand) ?: return
         val cooldownMs = currentTime - (Combat.playerStates[attacker]?.meleeLastAttackTime ?: 0L)
         Combat.playerStates.getOrCreate(attacker).meleeLastAttackTime = currentTime
 
@@ -60,7 +57,8 @@ object MeleeListener {
 
         // damage with cooldown modifier
         val cooldownModifier = 0.2 + (cooldownProgress * cooldownProgress) * 0.8
-        var damage = melee.damage * cooldownModifier
+        val offHandBonus = (Item.getFromItemStack(attacker.itemInOffHand) as? Melee)?.offHandBonus ?: 0.0
+        var damage = (melee.damage + offHandBonus) * cooldownModifier
 
         val isStrongAttack = cooldownProgress > 0.9
 
@@ -71,7 +69,13 @@ object MeleeListener {
         val isCritical = isStrongAttack && canCriticalAttack(attacker)
 
         if (isCritical) {
-            damage *= 1.5
+            damage *= melee.criticalMultiplier
+        }
+
+        // a stand-in takes the hit for its owner, so the owner's armor counts
+        val victim = VehicleRegistry.standInOwner(target) ?: target as? Player
+        if (victim != null && ArmorPiece.getWorn(victim).isNotEmpty()) {
+            damage *= melee.armoredMultiplier
         }
 
         // check for sweep hit
@@ -83,9 +87,10 @@ object MeleeListener {
                 melee.sweepable &&
                 isSlowEnoughToSweep(attacker)
 
-        // after the multipliers: like vanilla, a critical hit does not scale the enchantment's damage
+        // after the multipliers: like vanilla, a critical hit does not scale the enchantment's flat damage
         val weapon = attacker.itemInMainHand
-        damage += Enchants.sharpnessBonus(Enchants.level(weapon, Enchantment.SHARPNESS)) * cooldownProgress
+        val sharpness = Enchants.level(weapon, Enchantment.SHARPNESS)
+        damage = damage * Enchants.sharpnessMultiplier(sharpness) + Enchants.sharpnessBonus(sharpness) * cooldownProgress
 
         // apply damage and set invincibility frames
         val damageSource =
@@ -145,54 +150,23 @@ object MeleeListener {
         facingPower: Double,
         facingFirst: Boolean = false,
     ) {
-        var velocity = target.velocity
         val yawRad = Math.toRadians(attacker.position.yaw.toDouble())
-        val facing = { v: Vec -> if (facingPower > 0.0) knockedBack(target, v, facingPower, sin(yawRad), -cos(yawRad)) else v }
-
-        if (facingFirst) velocity = facing(velocity)
-        // partial hits skip the default knockback, like vanilla
-        if (hit == MeleeHit.FULL) {
-            val xd = attacker.position.x - target.position.x
-            val zd = attacker.position.z - target.position.z
-            velocity = knockedBack(target, velocity, basePower, xd, zd)
+        val facing = { v: Vec ->
+            if (facingPower > 0.0) Knockback.push(target, v, facingPower, sin(yawRad), -cos(yawRad)) else v
         }
-        if (!facingFirst) velocity = facing(velocity)
 
-        if (velocity == target.velocity) return
-        if (target is Player) {
-            // vanilla sends the knockback to the victim only and keeps the server's pre-hit velocity,
-            // so leftover knockback never stacks into the next hit of a combo
-            target.sendPacket(EntityVelocityPacket(target.entityId, velocity.div(TICKS_PER_SECOND)))
-        } else {
-            target.velocity = velocity
+        Knockback.apply(target) { current ->
+            var velocity = current
+            if (facingFirst) velocity = facing(velocity)
+            // partial hits skip the default knockback, like vanilla
+            if (hit == MeleeHit.FULL) {
+                val xd = attacker.position.x - target.position.x
+                val zd = attacker.position.z - target.position.z
+                velocity = Knockback.push(target, velocity, basePower, xd, zd)
+            }
+            if (!facingFirst) velocity = facing(velocity)
+            velocity
         }
-    }
-
-    private fun knockedBack(
-        target: LivingEntity,
-        velocity: Vec,
-        power: Double,
-        xd: Double,
-        zd: Double,
-    ): Vec {
-        val resistance =
-            target.getAttribute(Attribute.KNOCKBACK_RESISTANCE)?.value?.coerceIn(0.0, 1.0) ?: 0.0
-        val impulse = power * (1.0 - resistance) * TICKS_PER_SECOND
-        if (impulse <= 0.0) return velocity
-
-        var dirX = xd
-        var dirZ = zd
-        while (dirX * dirX + dirZ * dirZ < 1.0e-5) {
-            dirX = (Random.nextDouble() - Random.nextDouble()) * 0.01
-            dirZ = (Random.nextDouble() - Random.nextDouble()) * 0.01
-        }
-        val length = sqrt(dirX * dirX + dirZ * dirZ)
-
-        return Vec(
-            velocity.x / 2.0 - dirX / length * impulse,
-            if (target.isOnGround) min(0.4 * TICKS_PER_SECOND, velocity.y / 2.0 + impulse) else velocity.y,
-            velocity.z / 2.0 - dirZ / length * impulse,
-        )
     }
 
     private fun performSweepingAttack(
@@ -225,10 +199,11 @@ object MeleeListener {
                 }
 
         val weapon = attacker.itemInMainHand
+        val sharpness = Enchants.level(weapon, Enchantment.SHARPNESS)
         val sweepDamage =
             (
-                Enchants.sweepDamage(melee.damage, Enchants.level(weapon, Enchantment.SWEEPING_EDGE)) +
-                    Enchants.sharpnessBonus(Enchants.level(weapon, Enchantment.SHARPNESS))
+                Enchants.sweepDamage(melee.damage, Enchants.level(weapon, Enchantment.SWEEPING_EDGE)) *
+                    Enchants.sharpnessMultiplier(sharpness) + Enchants.sharpnessBonus(sharpness)
             ).toFloat()
 
         val swept = mutableListOf<LivingEntity>()
@@ -250,7 +225,7 @@ object MeleeListener {
         swept.forEach { Enchants.thorns(attacker, it) }
     }
 
-    private fun meleeWeaponName(attacker: Player) = (Item.getFromItemStack(attacker.itemInMainHand) as? Melee)?.itemName
+    private fun meleeWeaponName(attacker: Player) = Melee.of(attacker.itemInMainHand)?.itemName
 
     private fun isSlowEnoughToSweep(player: Player): Boolean {
         val positions = Combat.playerStates[player]?.previousPositions
@@ -305,7 +280,7 @@ object MeleeListener {
     private fun onHandAnimation(event: PlayerHandAnimationEvent) {
         if (event.hand != PlayerHand.MAIN) return
         val player = event.player
-        if (Item.getFromItemStack(player.itemInMainHand) !is Melee) return
+        if (Melee.of(player.itemInMainHand) == null) return
         Combat.playerStates.getOrCreate(player).meleeLastAttackTime = System.currentTimeMillis()
     }
 

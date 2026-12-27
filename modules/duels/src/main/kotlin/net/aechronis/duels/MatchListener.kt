@@ -2,10 +2,13 @@ package net.aechronis.duels
 
 import net.aechronis.server.hasPermission
 import net.aechronis.server.modules.ModuleContext
+import net.aechronis.server.modules.ModuleEvents
 import net.aechronis.server.modules.ModuleScheduler
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
+import net.minestom.server.MinecraftServer
 import net.minestom.server.entity.Player
+import net.minestom.server.event.EventNode
 import net.minestom.server.event.entity.EntityDamageEvent
 import net.minestom.server.event.inventory.InventoryOpenEvent
 import net.minestom.server.event.item.ItemDropEvent
@@ -37,6 +40,10 @@ object MatchListener {
         }
         context.addListener(PlayerMoveEvent::class.java, ::onMove)
         context.addListener(EntityDamageEvent::class.java, ::onDamage)
+        // Behind every listener that may still cancel the hit, such as a shield, but ahead of combat's death handling.
+        val lethal = EventNode.all("duels-lethal").setPriority(998)
+        lethal.addListener(EntityDamageEvent::class.java, ::onLethalDamage)
+        ModuleEvents.addChild(MinecraftServer.getGlobalEventHandler(), lethal)
         // /kill and other direct kills skip EntityDamageEvent.
         context.addListener(PlayerDeathEvent::class.java) { Invites.onDamaged(it.player) }
         context.addListener(PlayerDisconnectEvent::class.java) { MatchManager.onDisconnect(it.player) }
@@ -66,10 +73,12 @@ object MatchListener {
         val player = event.entity as? Player ?: return
         Invites.onDamaged(player)
         val match = MatchManager.matchOf(player) ?: return
-        if (match.state != MatchState.ACTIVE) {
-            event.isCancelled = true
-            return
-        }
+        if (match.state != MatchState.ACTIVE) event.isCancelled = true
+    }
+
+    private fun onLethalDamage(event: EntityDamageEvent) {
+        val player = event.entity as? Player ?: return
+        val match = MatchManager.matchOf(player) ?: return
         if (event.damage.amount >= player.health) {
             event.isCancelled = true
             MatchManager.eliminate(match, player.uuid)

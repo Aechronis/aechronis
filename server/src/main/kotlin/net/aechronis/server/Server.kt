@@ -28,10 +28,13 @@ import net.minestom.server.color.Color
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.event.EventNode
 import net.minestom.server.event.player.AsyncPlayerConfigurationEvent
+import net.minestom.server.event.player.PlayerPacketEvent
 import net.minestom.server.event.server.ServerListPingEvent
 import net.minestom.server.instance.InstanceContainer
 import net.minestom.server.instance.anvil.AnvilLoader
 import net.minestom.server.instance.block.Block
+import net.minestom.server.network.packet.client.play.ClientVehicleMovePacket
+import net.minestom.server.network.packet.server.play.VehicleMovePacket
 import net.minestom.server.ping.Status
 import net.minestom.server.registry.RegistryKey
 import net.minestom.server.tag.Tag
@@ -169,6 +172,16 @@ private fun startMinecraftServer(
     Server.fullbrightKey = MinecraftServer.getDimensionTypeRegistry().register("aechronis:fullbright", fullbright)
 
     MinecraftServer.getGlobalEventHandler().addChild(Server.eventNode)
+    // Minestom checks this for players on foot only. A vehicle entering an unloaded chunk leaves its rider half
+    // moved: outside any chunk, and with no new chunks sent to them.
+    Server.eventNode.addListener(PlayerPacketEvent::class.java) { event ->
+        val target = (event.packet as? ClientVehicleMovePacket)?.position() ?: return@addListener
+        val vehicle = event.player.vehicle ?: return@addListener
+        if (vehicle.position.sameChunk(target) || vehicle.instance?.isChunkLoaded(target) != false) return@addListener
+        event.isCancelled = true
+        event.player.sendPacket(VehicleMovePacket(vehicle.position))
+    }
+
     Server.eventNode.addListener(ServerListPingEvent::class.java) { event ->
         // Minestom defaults to online + 1, so ajQueue's transfer reservation makes it appear full.
         // Advertise the same fixed capacity as the proxy while keeping the actual online count.

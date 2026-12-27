@@ -1,17 +1,22 @@
 package net.aechronis.combat.objects
 
 import net.aechronis.combat.Combat
+import net.aechronis.combat.listeners.BurnListener
 import net.aechronis.combat.utils.CombatDamageKind
+import net.aechronis.combat.utils.Knockback
+import net.aechronis.combat.utils.MeleeHit
 import net.aechronis.combat.utils.Particles
 import net.aechronis.combat.utils.withCombatAttribution
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.sound.Sound
 import net.minestom.server.coordinate.Point
+import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.Entity
 import net.minestom.server.entity.LivingEntity
 import net.minestom.server.entity.Player
 import net.minestom.server.entity.damage.Damage
 import net.minestom.server.instance.Instance
+import net.minestom.server.potion.Potion
 
 /** A thrown item landing on a block, or on [target] when it hit an entity. */
 class ThrowableImpact(
@@ -20,9 +25,20 @@ class ThrowableImpact(
     val instance: Instance,
     val target: LivingEntity?,
     val point: Point,
+    /** The way it was thrown, of any length. */
+    val direction: Vec,
     /** The only entities an AI-thrown item may affect; null when thrown by a player. */
     val validTargets: Set<Entity>? = null,
+    /** Draw strength of a bow shot, 1 for everything else. */
+    val power: Float = 1F,
+    /** Whether it was alight when it landed. */
+    val burning: Boolean = false,
+    /** From the Power enchantment of the bow that shot it. */
+    internal val powerMultiplier: Float = 1F,
 )
+
+/** How long vanilla's burning arrows set their target on fire. */
+private const val BURNING_HIT_FIRE_TICKS = 100
 
 object ThrowableImpacts {
     fun explosion(
@@ -65,14 +81,23 @@ object ThrowableImpacts {
         }
     }
 
-    fun damage(damage: Float): (ThrowableImpact) -> Unit {
+    /** Also gives a target that survived the damage [effect], knocks it back the way the item flew and then runs [onHurt]. */
+    fun damage(
+        damage: Float,
+        effect: Potion? = null,
+        knockback: Float = 0f,
+        onHurt: (LivingEntity) -> Unit = {},
+    ): (ThrowableImpact) -> Unit {
         require(damage >= 0f) { "Impact damage must be non-negative" }
-        return { impact -> applyDamage(impact, damage) }
+        return { impact -> applyDamage(impact, damage, effect, knockback, onHurt) }
     }
 
     private fun applyDamage(
         impact: ThrowableImpact,
         damage: Float,
+        effect: Potion?,
+        knockback: Float,
+        onHurt: (LivingEntity) -> Unit,
     ) {
         val pos = impact.point.asPos()
         val target = impact.target
@@ -83,9 +108,31 @@ object ThrowableImpacts {
         Particles.bloodParticle(impact.instance, pos)
         val hit =
             Damage
-                .fromProjectile(impact.thrower, null, damage)
+                .fromProjectile(impact.thrower, null, damage * impact.powerMultiplier)
                 .withCombatAttribution(CombatDamageKind.PROJECTILE, impact.throwable.itemName)
-        Combat.applyDamageWithoutImmunity(target, hit)
+        // Vanilla arrows and tridents respect damage immunity: inside it only a harder hit counts, without knockback.
+        val result =
+            when {
+                impact.throwable.vanillaFlight -> Combat.applyMeleeDamage(target, hit)
+                Combat.applyDamageWithoutImmunity(target, hit) -> MeleeHit.FULL
+                else -> MeleeHit.NONE
+            }
+        val damaged = result != MeleeHit.NONE
+        if (damaged && impact.burning && !target.isDead) {
+            val thrower = impact.thrower
+            if (thrower is Player) {
+                BurnListener.ignite(target, BURNING_HIT_FIRE_TICKS, thrower, impact.throwable.itemName)
+            } else {
+                target.fireTicks = maxOf(target.fireTicks, BURNING_HIT_FIRE_TICKS)
+            }
+        }
+        if (damaged && effect != null && !target.isDead) target.addEffect(effect)
+        if (result == MeleeHit.FULL && knockback > 0f) {
+            Knockback.apply(target) {
+                Knockback.push(target, it, knockback.toDouble(), -impact.direction.x(), -impact.direction.z())
+            }
+        }
+        if (damaged && !target.isDead) onHurt(target)
         (impact.thrower as? Player)?.playSound(Sound.sound(Key.key("entity.experience_orb.pickup"), Sound.Source.PLAYER, 1.0f, 1.0f))
     }
 }

@@ -1,29 +1,36 @@
 package net.aechronis.horses.listeners
 
 import net.aechronis.horses.managers.Horses
+import net.aechronis.horses.objects.HorseType
 import net.aechronis.server.modules.ModuleContext
 import net.aechronis.vanilla.managers.Items
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.minestom.server.coordinate.Pos
+import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.EntityCreature
 import net.minestom.server.entity.GameMode
 import net.minestom.server.entity.Player
 import net.minestom.server.entity.PlayerHand
+import net.minestom.server.entity.RelativeFlags
 import net.minestom.server.event.entity.EntityDamageEvent
 import net.minestom.server.event.entity.EntityDeathEvent
+import net.minestom.server.event.entity.EntityTeleportEvent
 import net.minestom.server.event.instance.InstanceChunkLoadEvent
 import net.minestom.server.event.instance.InstanceChunkUnloadEvent
+import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent
 import net.minestom.server.event.inventory.InventoryPreClickEvent
 import net.minestom.server.event.player.PlayerDeathEvent
 import net.minestom.server.event.player.PlayerDisconnectEvent
 import net.minestom.server.event.player.PlayerEntityInteractEvent
 import net.minestom.server.event.player.PlayerInputEvent
 import net.minestom.server.event.player.PlayerPacketEvent
+import net.minestom.server.event.player.PlayerRespawnEvent
 import net.minestom.server.event.player.PlayerUseItemOnBlockEvent
 import net.minestom.server.item.ItemStack
 import net.minestom.server.item.Material
 import net.minestom.server.network.packet.client.play.ClientEntityActionPacket
+import net.minestom.server.network.packet.server.play.PlayerPositionAndLookPacket
 import kotlin.math.ceil
 
 object HorseListener {
@@ -39,7 +46,9 @@ object HorseListener {
         if (instance.getBlock(target).solid()) return
 
         val yaw = player.position.yaw + 180f
-        Horses.spawnFromEgg(instance, Pos(target.blockX() + 0.5, target.blockY().toDouble(), target.blockZ() + 0.5, yaw, 0f))
+        val position = Pos(target.blockX() + 0.5, target.blockY().toDouble(), target.blockZ() + 0.5, yaw, 0f)
+        val type = HorseType.fromEgg(held)
+        if (type == null) Horses.spawnFromEgg(instance, position) else Horses.spawnTyped(instance, position, type)
         if (player.gameMode != GameMode.CREATIVE) player.setItemInHand(event.hand, held.consume(1))
     }
 
@@ -84,6 +93,7 @@ object HorseListener {
             Horses.MountResult.OCCUPIED -> {}
             // Unsaddled horses show their stats instead.
             Horses.MountResult.NO_SADDLE -> Horses.openStats(player, horse)
+            Horses.MountResult.RESTRICTED -> Horses.rideRestriction(player)?.let(player::sendMessage)
             Horses.MountResult.COOLDOWN -> {
                 val cooldownSeconds = ceil(Horses.mountCooldownMillis(player) / 1000.0).toInt()
                 player.sendMessage(Component.text("You can mount a horse again in ${cooldownSeconds}s.", NamedTextColor.RED))
@@ -124,6 +134,36 @@ object HorseListener {
         Horses.dismount(event.player)
     }
 
+    // Minestom leaves a teleported rider seated. Out of range their client drops the horse, and Minestom never
+    // shows a player the vehicle they sit on, so the horse would stay invisible to them.
+    fun onTeleport(event: EntityTeleportEvent) {
+        val player = event.entity as? Player ?: return
+        val horse = player.vehicle?.takeIf(Horses::isHorse) ?: return
+        Horses.dismount(player, land = false)
+        // The teleport itself is sent once its chunks are loaded. Until then the client falls from the saddle, which
+        // Grim flags unless it was put down first. Not a teleport: that would call this event again.
+        val position = horse.position.withView(player.position)
+        player.sendPacket(
+            PlayerPositionAndLookPacket(
+                player.nextTeleportId,
+                position,
+                Vec.ZERO,
+                position.yaw,
+                position.pitch,
+                RelativeFlags.NONE,
+            ),
+        )
+    }
+
+    fun onLeaveInstance(event: RemoveEntityFromInstanceEvent) {
+        (event.entity as? Player)?.let { Horses.dismount(it, land = false) }
+    }
+
+    fun onRespawn(event: PlayerRespawnEvent) {
+        // Next tick, once the client was sent the entities around it again.
+        event.player.scheduler().scheduleNextTick { Horses.reseatFor(event.player) }
+    }
+
     fun onDisconnect(event: PlayerDisconnectEvent) {
         Horses.dismount(event.player)
         Horses.forget(event.player)
@@ -146,6 +186,9 @@ object HorseListener {
         context.addListener(EntityDamageEvent::class.java, HorseListener::onDamage)
         context.addListener(EntityDeathEvent::class.java, HorseListener::onHorseDeath)
         context.addListener(PlayerDeathEvent::class.java, HorseListener::onPlayerDeath)
+        context.addListener(EntityTeleportEvent::class.java, HorseListener::onTeleport)
+        context.addListener(RemoveEntityFromInstanceEvent::class.java, HorseListener::onLeaveInstance)
+        context.addListener(PlayerRespawnEvent::class.java, HorseListener::onRespawn)
         context.addListener(PlayerDisconnectEvent::class.java, HorseListener::onDisconnect)
         context.addListener(InstanceChunkLoadEvent::class.java, HorseListener::onChunkLoad)
         context.addListener(InstanceChunkUnloadEvent::class.java, HorseListener::onChunkUnload)

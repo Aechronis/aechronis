@@ -12,6 +12,7 @@
 
 uniform sampler2D Sampler0;
 #moj_import <aechronis:gun_animation.glsl>
+#moj_import <aechronis:armor_sleeve.glsl>
 
 in vec3 Position;
 in vec4 Color;
@@ -53,6 +54,10 @@ void main() {
         uv = UV0;
         gl_Position = ProjMat * ModelViewMat * vec4(position, 1.0);
     }
+
+#if defined(NO_OVERLAY) && defined(PER_FACE_LIGHTING)
+    gl_Position = aechronis_sleeve_depth(gl_Position, (ModelViewMat * vec4(Position, 1.0)).xyz, ProjMat, UV0, textureSize(Sampler0, 0));
+#endif
 
     sphericalVertexDistance = animatedGun ? 0.0 : fog_spherical_distance(position);
     cylindricalVertexDistance = animatedGun ? 0.0 : fog_cylindrical_distance(position);

@@ -3,6 +3,8 @@ package net.aechronis.combat.listeners
 import net.aechronis.combat.Combat
 import net.aechronis.combat.utils.CombatDamageKind
 import net.aechronis.combat.utils.withCombatAttribution
+import net.kyori.adventure.text.Component
+import net.minestom.server.entity.LivingEntity
 import net.minestom.server.entity.Player
 import net.minestom.server.entity.damage.Damage
 import net.minestom.server.entity.damage.DamageType
@@ -10,8 +12,22 @@ import net.minestom.server.event.entity.EntityDamageEvent
 import net.minestom.server.event.player.PlayerDeathEvent
 import net.minestom.server.event.player.PlayerTickEvent
 
-/** Credits burn damage from Fire Aspect to the player who lit it, so a burn death counts as their kill. */
+/** Credits burn damage from Fire Aspect and burning arrows to the player who lit it, so a burn death counts as their kill. */
 object BurnListener {
+    /** Sets [target] on fire for at least [ticks], as [igniter]'s doing. */
+    internal fun ignite(
+        target: LivingEntity,
+        ticks: Int,
+        igniter: Player,
+        weapon: Component?,
+    ) {
+        target.fireTicks = maxOf(target.fireTicks, ticks)
+        if (target !is Player) return
+        val state = Combat.playerStates.getOrCreate(target)
+        state.igniter = igniter
+        state.igniterWeapon = weapon
+    }
+
     private fun onDamage(event: EntityDamageEvent) {
         val victim = event.entity as? Player ?: return
         val damage = event.damage

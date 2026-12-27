@@ -2,6 +2,7 @@ package net.aechronis.combat
 
 import net.aechronis.combat.objects.Item
 import net.aechronis.combat.objects.Melee
+import net.aechronis.combat.objects.Throwable
 import net.aechronis.combat.utils.Enchants
 import net.aechronis.combat.utils.MeleeEnchantHook
 import net.kyori.adventure.key.Key
@@ -33,6 +34,20 @@ class EnchantsTest {
     fun sharpness() {
         assertEquals(0.0, Enchants.sharpnessBonus(0, config))
         assertEquals(3.0, Enchants.sharpnessBonus(5, config))
+        assertEquals(1.0, Enchants.sharpnessMultiplier(5, config))
+        assertEquals(1.15, Enchants.sharpnessMultiplier(3, EnchantConfig(sharpnessSharePerLevel = 0.05)), 1e-9)
+    }
+
+    @Test
+    fun power() {
+        assertEquals(1f, Enchants.powerMultiplier(0, config))
+        assertEquals(1.5f, Enchants.powerMultiplier(1, config))
+        assertEquals(2.5f, Enchants.powerMultiplier(5, config))
+
+        val name = Component.text("test")
+        assertNull(Enchants.inertReason(Enchantment.POWER, Throwable("bow", name, vanillaArrow = true) {}))
+        assertNotNull(Enchants.inertReason(Enchantment.POWER, Throwable("javelin", name) {}))
+        assertNotNull(Enchants.inertReason(Enchantment.POWER, Melee("sword", name, damage = 1.0)))
     }
 
     @Test

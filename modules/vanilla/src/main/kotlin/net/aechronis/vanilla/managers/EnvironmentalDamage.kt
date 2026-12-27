@@ -149,6 +149,8 @@ object EnvironmentalDamage {
             val blocks = player.boundingBox.getBlocks(player.position)
             while (blocks.hasNext()) {
                 val block = blocks.next()
+                // At a chunk border the player can reach into a chunk that is not loaded, where getBlock throws.
+                if (!instance.isChunkLoaded(block.blockX() shr 4, block.blockZ() shr 4)) continue
                 yield(instance.getBlock(block.blockX(), block.blockY(), block.blockZ(), Block.Getter.Condition.TYPE) ?: Block.AIR)
             }
         }

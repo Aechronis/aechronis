@@ -22,6 +22,11 @@ data class EnchantConfig(
     /** Sharpness adds `sharpnessPerLevel * level + sharpnessBase` damage. */
     val sharpnessPerLevel: Double = 0.5,
     val sharpnessBase: Double = 0.5,
+    /** Share of the weapon's own damage each level of Sharpness adds, on top of the flat damage. */
+    val sharpnessSharePerLevel: Double = 0.0,
+    /** Power adds `powerPerLevel * level + powerBase` of the arrow's damage. */
+    val powerPerLevel: Double = 0.25,
+    val powerBase: Double = 0.25,
     val knockbackPerLevel: Double = 0.5,
     val fireAspectTicksPerLevel: Int = 80,
     /** Each protection point removes `protectionPerPoint` of the damage, up to `protectionMaxPoints`. Fall damage keeps vanilla values. */

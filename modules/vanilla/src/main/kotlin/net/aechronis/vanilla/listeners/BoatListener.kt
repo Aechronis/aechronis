@@ -12,6 +12,8 @@ import net.minestom.server.entity.EntityType
 import net.minestom.server.entity.GameMode
 import net.minestom.server.entity.Player
 import net.minestom.server.event.entity.EntityAttackEvent
+import net.minestom.server.event.entity.EntityTeleportEvent
+import net.minestom.server.event.instance.RemoveEntityFromInstanceEvent
 import net.minestom.server.event.player.PlayerDeathEvent
 import net.minestom.server.event.player.PlayerEntityInteractEvent
 import net.minestom.server.event.player.PlayerInputEvent
@@ -142,12 +144,21 @@ object BoatListener {
 
     // Minestom leaves the dead seated. A seated client ignores the teleport that respawns it, and
     // Grim sends a player it still counts as seated back to the boat.
-    fun onDeath(event: PlayerDeathEvent) {
-        val player = event.player
-        val boat = player.vehicle ?: return
-        if (boat.entityType !in boatEntityTypes) return
+    fun onDeath(event: PlayerDeathEvent) = leave(event.player)
 
-        boat.removePassenger(player)
+    // Likewise for teleports. Out of range the client drops the boat, and Minestom never shows a player the
+    // vehicle they sit on, so the boat would stay invisible to them.
+    fun onTeleport(event: EntityTeleportEvent) {
+        (event.entity as? Player)?.let(::leave)
+    }
+
+    fun onLeaveInstance(event: RemoveEntityFromInstanceEvent) {
+        (event.entity as? Player)?.let(::leave)
+    }
+
+    private fun leave(player: Player) {
+        val boat = player.vehicle ?: return
+        if (boat.entityType in boatEntityTypes) boat.removePassenger(player)
     }
 
     // Only a driver's client simulates a boat, so an empty one stays wherever its last driver left it.
@@ -236,6 +247,8 @@ object BoatListener {
         Vanilla.eventNode.addListener(EntityAttackEvent::class.java, BoatListener::onAttack)
         Vanilla.eventNode.addListener(PlayerInputEvent::class.java, BoatListener::onInput)
         Vanilla.eventNode.addListener(PlayerDeathEvent::class.java, BoatListener::onDeath)
+        Vanilla.eventNode.addListener(EntityTeleportEvent::class.java, BoatListener::onTeleport)
+        Vanilla.eventNode.addListener(RemoveEntityFromInstanceEvent::class.java, BoatListener::onLeaveInstance)
         ModuleScheduler
             .buildTask(::settleEmptyBoats)
             .repeat(TaskSchedule.tick(10))

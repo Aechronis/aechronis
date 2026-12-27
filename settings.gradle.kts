@@ -74,4 +74,5 @@ include(
     ":modules:imagemaps",
     ":modules:iterations:a-new-millenium",
     ":modules:iterations:victorian-era",
+    ":modules:iterations:blood-and-iron",
 )

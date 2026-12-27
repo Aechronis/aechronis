@@ -21,6 +21,7 @@ object FallDistanceListener {
         val player = event.player
         val state = Combat.playerStates.getOrCreate(player)
         val deltaY = event.newPosition.y - player.position.y
+        state.recordMoveY(player, deltaY)
 
         if (event.isOnGround || isFallSuspended(player)) {
             state.fallDistance = 0.0

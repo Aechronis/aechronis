@@ -131,7 +131,7 @@ val runtimeModuleProjects =
         ":modules:votifier",
         ":modules:stats",
         ":modules:tablist",
-        ":modules:iterations:victorian-era",
+        ":modules:iterations:blood-and-iron",
     )
 
 tasks.register<Sync>("assembleServerDistribution") {

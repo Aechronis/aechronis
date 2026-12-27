@@ -311,13 +311,15 @@ object DeathCam {
         quiet: Boolean,
     ) {
         sessions.remove(player, session)
-        dismiss(player, session)
         try {
             if (player.isDead) {
                 if (quiet) quietRespawns += player
                 player.respawn()
             }
         } finally {
+            // Only after the respawn's teleport. The blow that killed the player has been pushing their client along
+            // unreported, and with its own view back it would report that spot first: Grim takes it for a cheat.
+            dismiss(player, session)
             // Lifted last, so that others first see the player where they respawned.
             VisibilityRules.remove(player, VISIBILITY_RULE_OWNER)
             Combat.grantRespawnProtection(player)

@@ -18,6 +18,7 @@ import net.minestom.server.MinecraftServer
 import net.minestom.server.coordinate.ChunkRange
 import net.minestom.server.entity.GameMode
 import net.minestom.server.entity.Player
+import net.minestom.server.entity.attribute.Attribute
 import net.minestom.server.timer.TaskSchedule
 import java.nio.file.Files
 import java.nio.file.Path
@@ -108,7 +109,7 @@ object MatchManager {
         player.gameMode = GameMode.SURVIVAL
         player.isAllowFlying = false
         player.isFlying = false
-        player.health = 20f
+        player.health = player.getAttributeValue(Attribute.MAX_HEALTH).toFloat()
         player.food = 20
         player.foodSaturation = 5f
         player.setFireTicks(0)
@@ -155,7 +156,7 @@ object MatchManager {
             it.sendMessage(Component.text(if (left) "$name left the match." else "$name was defeated.", NamedTextColor.GOLD))
         }
         if (player != null && !left) {
-            player.health = 20f
+            player.health = player.getAttributeValue(Attribute.MAX_HEALTH).toFloat()
             player.gameMode = GameMode.SPECTATOR
         }
         if (match.mode.isOver(match)) end(match, match.teams.singleOrNull { it.alive.isNotEmpty() })

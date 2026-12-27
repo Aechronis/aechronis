@@ -13,6 +13,7 @@ import net.minestom.server.event.item.PlayerCancelItemUseEvent
 import net.minestom.server.event.item.PlayerFinishItemUseEvent
 import net.minestom.server.event.player.PlayerChangeHeldSlotEvent
 import net.minestom.server.event.player.PlayerDeathEvent
+import net.minestom.server.event.player.PlayerSpawnEvent
 import net.minestom.server.event.player.PlayerSwapItemEvent
 
 object ThrowableListener {
@@ -51,6 +52,10 @@ object ThrowableListener {
         if (heldThrowable(event.player) != null) event.isCancelled = true
     }
 
+    private fun onSpawn(event: PlayerSpawnEvent) {
+        if (event.isFirstSpawn) Item.registeredItems.values.forEach { (it as? Throwable)?.showCooldown(event.player) }
+    }
+
     // Saved stacks can predate the components that let the client hold them.
     private fun onInventoryItemChange(event: InventoryItemChangeEvent) {
         val throwable = Item.getFromItemStack(event.newItem) as? Throwable ?: return
@@ -66,6 +71,7 @@ object ThrowableListener {
         Combat.eventNode.addListener(PlayerChangeHeldSlotEvent::class.java, ThrowableListener::onHeldSlotChange)
         Combat.eventNode.addListener(PlayerSwapItemEvent::class.java, ThrowableListener::onSwapItem)
         Combat.eventNode.addListener(InventoryPreClickEvent::class.java, ThrowableListener::onInventoryClick)
+        Combat.eventNode.addListener(PlayerSpawnEvent::class.java, ThrowableListener::onSpawn)
         // Cancel before Vanilla's drop listener can spawn a reusable throwable item.
         Combat.highPriorityEventNode.addListener(ItemDropEvent::class.java, ThrowableListener::onItemDrop)
         Combat.lowPriorityEventNode.addListener(InventoryItemChangeEvent::class.java, ThrowableListener::onInventoryItemChange)

@@ -83,14 +83,25 @@ class Ray(
         return Hit(distance * fraction, origin.add(vector.mul(fraction)), obj)
     }
 
-    /** Casts against [entity] at its current server position. */
-    fun <E : Entity> hitEntity(entity: E): Hit<E>? = cast(entity, entity.position)
+    /** Casts against [entity] at its current server position, its hitbox grown by [margin] on every side. */
+    fun <E : Entity> hitEntity(
+        entity: E,
+        margin: Double = 0.0,
+    ): Hit<E>? =
+        hitBox(
+            entity.relativeStart().add(entity.position).sub(margin, margin, margin),
+            entity.relativeEnd().add(entity.position).add(margin, margin, margin),
+            entity,
+        )
 
     /** The closest entity the ray hits, or null if it hits none. */
-    fun <E : Entity> firstEntity(entities: Collection<E>): Hit<E>? {
+    fun <E : Entity> firstEntity(
+        entities: Collection<E>,
+        margin: Double = 0.0,
+    ): Hit<E>? {
         var best: Hit<E>? = null
         for (entity in entities) {
-            val hit = hitEntity(entity) ?: continue
+            val hit = hitEntity(entity, margin) ?: continue
             if (best == null || hit.t < best.t) best = hit
         }
         return best

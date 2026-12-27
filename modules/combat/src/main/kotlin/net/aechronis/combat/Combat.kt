@@ -27,6 +27,7 @@ import net.aechronis.combat.managers.DeathCam
 import net.aechronis.combat.objects.Hat
 import net.aechronis.combat.objects.Hitbox
 import net.aechronis.combat.objects.Item
+import net.aechronis.combat.objects.Melee
 import net.aechronis.combat.objects.Projectile
 import net.aechronis.combat.objects.TurretScope
 import net.aechronis.combat.storage.GunAnimationOptOut
@@ -41,20 +42,24 @@ import net.aechronis.combat.tasks.VehicleTickManager
 import net.aechronis.combat.utils.CombatDamageKind
 import net.aechronis.combat.utils.Enchants
 import net.aechronis.combat.utils.GunAnimation
+import net.aechronis.combat.utils.Knockback
 import net.aechronis.combat.utils.LagCompensation
 import net.aechronis.combat.utils.MeleeHit
 import net.aechronis.combat.utils.asPartialHit
 import net.aechronis.combat.utils.bypassesCombatDamageImmunity
 import net.aechronis.combat.utils.combatDamageKind
+import net.aechronis.combat.utils.withCombatAttribution
 import net.aechronis.server.modules.ModuleCommands
 import net.aechronis.server.modules.ModuleEvents
 import net.aechronis.server.modules.ModuleStartupTimings.measure
 import net.aechronis.settings.PlayerSetting
 import net.aechronis.settings.PlayerSettings
 import net.minestom.server.MinecraftServer
+import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.LivingEntity
 import net.minestom.server.entity.Player
 import net.minestom.server.entity.damage.Damage
+import net.minestom.server.entity.damage.DamageType
 import net.minestom.server.event.EventNode
 import net.minestom.server.item.Material
 
@@ -190,6 +195,25 @@ object Combat {
 
         entityLastDamageAmount[entity] = previousAmount
         return MeleeHit.NONE
+    }
+
+    /**
+     * A melee hit made without a swing, such as a lance charge. Knocks [target] along [direction] and
+     * returns whether it was hurt.
+     */
+    fun strike(
+        attacker: Player,
+        target: LivingEntity,
+        weapon: Melee,
+        amount: Float,
+        direction: Vec,
+    ): Boolean {
+        val damage =
+            Damage(DamageType.PLAYER_ATTACK, attacker, attacker, null, amount)
+                .withCombatAttribution(CombatDamageKind.MELEE, weapon.itemName)
+        if (applyMeleeDamage(target, damage) == MeleeHit.NONE) return false
+        Knockback.apply(target) { Knockback.push(target, it, weapon.knockback, -direction.x(), -direction.z()) }
+        return true
     }
 
     private fun dealDamage(

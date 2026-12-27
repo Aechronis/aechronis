@@ -16,7 +16,7 @@ internal class CombatPlayerState {
     var reloadTask: Task? = null
     var placeTask: Task? = null
     var heldThrowable: Throwable? = null
-    val throwableCooldowns = HashMap<String, Long>()
+    var drawnAt = 0L
 
     val previousPositions = ArrayDeque<Pos>()
     var speed = 0f
@@ -30,11 +30,24 @@ internal class CombatPlayerState {
     var meleeLastAttackTime = 0L
     var lastMainHandType: String? = null
     var fallDistance = 0.0
+    private var lastMoveY = 0.0
+    private var lastMoveTick = 0L
     var respawnProtectionExpiresAt: Long? = null
 
-    /** Who set this player on fire with Fire Aspect, and with what, while they are still burning. */
+    /** Who set this player on fire, and with what, while they are still burning. */
     var igniter: Player? = null
     var igniterWeapon: Component? = null
+
+    fun recordMoveY(
+        player: Player,
+        deltaY: Double,
+    ) {
+        lastMoveY = deltaY
+        lastMoveTick = player.aliveTicks
+    }
+
+    /** Vertical blocks per tick in the client's latest movement; clients stop reporting once they stand still. */
+    fun lastMoveY(player: Player): Double = if (player.aliveTicks - lastMoveTick > MOVE_TIMEOUT_TICKS) 0.0 else lastMoveY
 
     fun cancelAimingReset() {
         val task = aimingResetTask
@@ -64,6 +77,10 @@ internal class CombatPlayerState {
         cancelReload()
         cancelPlacement()
         clearThrowable()
+    }
+
+    private companion object {
+        const val MOVE_TIMEOUT_TICKS = 5
     }
 }
 

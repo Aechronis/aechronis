@@ -24,6 +24,11 @@ open class ArmorPiece(
     enchants: EnchantLevels = emptyMap(),
     val assetId: String? = "${Tags.NAMESPACE}:$name",
     material: Material = Material.WARPED_FUNGUS_ON_A_STICK,
+    /** Non-null switches this piece to vanilla armor math: [protection] * 20 armor points plus this toughness. */
+    val toughness: Float? = null,
+    speed: Float = 0F,
+    /** Share of knockback this piece cancels; vanilla netherite is 0.1. */
+    knockbackResistance: Double = 0.0,
 ) : Item(
         name,
         itemName,
@@ -43,16 +48,30 @@ open class ArmorPiece(
 
     private val attributeModifiers =
         AttributeList(
-            AttributeList.Modifier(
-                Attribute.ARMOR,
-                AttributeModifier(
-                    "${Tags.NAMESPACE}:$name-armor",
-                    protection.toDouble() * 20.0,
-                    AttributeOperation.ADD_VALUE,
-                ),
-                armorSlotGroup,
+            listOfNotNull(
+                modifier(Attribute.ARMOR, "armor", (protection * 20F).toDouble(), AttributeOperation.ADD_VALUE),
+                toughness?.takeIf { it > 0F }?.let {
+                    modifier(Attribute.ARMOR_TOUGHNESS, "toughness", it.toDouble(), AttributeOperation.ADD_VALUE)
+                },
+                speed.takeIf { it != 0F }?.let {
+                    modifier(Attribute.MOVEMENT_SPEED, "speed", it.toDouble(), AttributeOperation.ADD_MULTIPLIED_BASE)
+                },
+                knockbackResistance.takeIf { it != 0.0 }?.let {
+                    modifier(Attribute.KNOCKBACK_RESISTANCE, "knockback-resistance", it, AttributeOperation.ADD_VALUE)
+                },
             ),
         )
+
+    private fun modifier(
+        attribute: Attribute,
+        suffix: String,
+        amount: Double,
+        operation: AttributeOperation,
+    ) = AttributeList.Modifier(
+        attribute,
+        AttributeModifier("${Tags.NAMESPACE}:$name-$suffix", amount, operation),
+        armorSlotGroup,
+    )
 
     private val equippable =
         Equippable(
@@ -76,13 +95,25 @@ open class ArmorPiece(
             .with(DataComponents.EQUIPPABLE, equippable)
 
     companion object {
-        fun getTotalProtection(player: Player): Float {
-            val helmetProtection = (getFromItemStack(player.getEquipment(EquipmentSlot.HELMET)) as? ArmorPiece)?.protection ?: 0F
-            val chestplateProtection = (getFromItemStack(player.getEquipment(EquipmentSlot.CHESTPLATE)) as? ArmorPiece)?.protection ?: 0F
-            val leggingsProtection = (getFromItemStack(player.getEquipment(EquipmentSlot.LEGGINGS)) as? ArmorPiece)?.protection ?: 0F
-            val bootsProtection = (getFromItemStack(player.getEquipment(EquipmentSlot.BOOTS)) as? ArmorPiece)?.protection ?: 0F
+        private val armorSlots =
+            listOf(EquipmentSlot.HELMET, EquipmentSlot.CHESTPLATE, EquipmentSlot.LEGGINGS, EquipmentSlot.BOOTS)
 
-            return (1 - (helmetProtection + chestplateProtection + leggingsProtection + bootsProtection)).coerceIn(0F, 1F)
+        fun getWorn(player: Player): List<ArmorPiece> = armorSlots.mapNotNull { getFromItemStack(player.getEquipment(it)) as? ArmorPiece }
+
+        /** Damage left after worn armor. [bypassesArmor] only skips vanilla-math pieces; flat pieces always apply. */
+        fun reduceDamage(
+            player: Player,
+            damage: Float,
+            bypassesArmor: Boolean,
+        ): Float {
+            val (vanilla, flat) = getWorn(player).partition { it.toughness != null }
+            val flatDamage = damage * (1 - flat.sumOf { it.protection.toDouble() }.toFloat()).coerceIn(0F, 1F)
+            if (bypassesArmor || vanilla.isEmpty()) return flatDamage
+
+            val armor = vanilla.sumOf { it.protection * 20.0 }.toFloat()
+            val toughness = vanilla.sumOf { it.toughness!!.toDouble() }.toFloat()
+            val effective = maxOf(armor / 5F, armor - flatDamage / (2F + toughness / 4F)).coerceAtMost(20F)
+            return flatDamage * (1F - effective / 25F)
         }
     }
 }

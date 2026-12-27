@@ -2,7 +2,9 @@ package net.aechronis.combat.objects
 
 import net.aechronis.combat.Combat
 import net.aechronis.combat.constants.Tags
+import net.aechronis.combat.utils.Enchants
 import net.aechronis.combat.utils.Mounts
+import net.kyori.adventure.sound.Sound
 import net.kyori.adventure.text.Component
 import net.minestom.server.MinecraftServer
 import net.minestom.server.component.DataComponents
@@ -17,14 +19,27 @@ import net.minestom.server.item.Material
 import net.minestom.server.item.component.Consumable
 import net.minestom.server.item.component.UseCooldown
 import net.minestom.server.item.component.UseEffects
+import net.minestom.server.item.enchant.Enchantment
 import net.minestom.server.network.packet.server.play.SetCooldownPacket
 import net.minestom.server.sound.SoundEvent
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.random.Random
 
 // The client only reports letting go of right click while it believes an item is in use.
-private val HOLD_TO_THROW_USE = Consumable(3600f, ItemAnimation.TRIDENT, SoundEvent.INTENTIONALLY_EMPTY, false, emptyList())
 private val HOLD_TO_THROW_EFFECTS = UseEffects(true, true, 1f)
 
 private const val MAX_AIMED_THROW_TICKS = 200
+private const val MIN_DRAW_POWER = 0.1
+
+// Vanilla throws a trident at full strength once it was held this long, and not at all before.
+private const val TRIDENT_CHARGE_TICKS = 10
+
+// Vanilla's arrow inaccuracy, per axis.
+private const val ARROW_SPREAD = 0.0172275
+
+// Anything longer in one tick was a teleport.
+private const val MAX_SHOOTER_MOVEMENT = 10.0
 private const val AIMED_THROW_REFINEMENTS = 16
 
 /** An item readied by holding right click and thrown by letting go. */
@@ -39,9 +54,32 @@ class Throwable(
     val projectileModel: String = itemModel,
     /** A throwable with a cooldown stays in hand when thrown instead of being used up. */
     val throwCooldownMillis: Long? = null,
+    /** Throws allowed before [throwCooldownMillis] starts; the count then begins again. */
+    private val throwsPerCooldown: Int = 1,
+    /** How the holder's arms pose while the item is readied. */
+    private val useAnimation: ItemAnimation = ItemAnimation.TRIDENT,
+    /** Non-null makes this drawn like a bow: it slows the holder, the throw scales with how long it was drawn, and the item is kept. */
+    val drawMillis: Long? = null,
+    /** Whether riders of living mounts may use it. */
+    val mountable: Boolean = false,
+    /** Players shoot a real arrow instead of [projectileModel]. */
+    internal val vanillaArrow: Boolean = false,
+    /** Without [vanillaArrow] this is thrown, flies, bounces off entities and sticks in blocks like a vanilla trident. */
+    internal val vanillaFlight: Boolean = vanillaArrow,
+    /** Whether flying through lava or over a lit campfire sets it alight. */
+    private val catchesFire: Boolean = false,
+    /** Stats for swinging it instead of throwing it; null deals no melee damage. */
+    val melee: Melee? = null,
+    private val throwSound: SoundEvent? = null,
     private val onImpact: (ThrowableImpact) -> Unit,
 ) : Item(name, itemName, itemLore, itemModel, material) {
     private val cooldownGroup = "${Tags.NAMESPACE}:$name"
+
+    // By uuid and not in the combat state, which a relog clears.
+    private val readyAt = ConcurrentHashMap<UUID, Long>()
+
+    /** Throws made since the last cooldown. */
+    private val throwCounts = ConcurrentHashMap<UUID, Int>()
 
     /** The farthest an aimed throw can land on level ground. */
     val maxAimedRange: Double
@@ -54,15 +92,19 @@ class Throwable(
         require(throwSpeed.isFinite() && throwSpeed > 0.0) { "Throwable throwSpeed must be positive and finite" }
         require(gravity.isFinite() && gravity >= 0.0) { "Throwable gravity must be non-negative and finite" }
         require(throwCooldownMillis == null || throwCooldownMillis > 0) { "Throwable throwCooldownMillis must be positive" }
+        require(throwsPerCooldown > 0) { "Throwable throwsPerCooldown must be positive" }
     }
 
-    override fun toItemStack(): ItemStack = withHoldToThrow(super.toItemStack()).withMaxStackSize(1)
+    override fun toItemStack(): ItemStack {
+        val itemStack = withHoldToThrow(super.toItemStack()).withMaxStackSize(1)
+        return if (melee == null) itemStack else itemStack.with(DataComponents.ATTRIBUTE_MODIFIERS, melee.attributeModifiers())
+    }
 
     internal fun withHoldToThrow(itemStack: ItemStack): ItemStack {
         val holdable =
             itemStack
-                .with(DataComponents.CONSUMABLE, HOLD_TO_THROW_USE)
-                .with(DataComponents.USE_EFFECTS, HOLD_TO_THROW_EFFECTS)
+                .with(DataComponents.CONSUMABLE, Consumable(3600f, useAnimation, SoundEvent.INTENTIONALLY_EMPTY, false, emptyList()))
+                .with(DataComponents.USE_EFFECTS, if (drawMillis != null || vanillaFlight) UseEffects.DEFAULT else HOLD_TO_THROW_EFFECTS)
         val cooldown = throwCooldownMillis ?: return holdable
         return holdable.with(DataComponents.USE_COOLDOWN, UseCooldown(cooldown / 1000f, cooldownGroup))
     }
@@ -71,13 +113,15 @@ class Throwable(
         // A blocked hotbar scroll interrupts item use on the client, which then starts it again.
         Combat.playerStates[player]?.heldThrowable?.let { return it === this }
         if (isOnCooldown(player)) return false
-        if (Mounts.isMounted(player) || Vehicle.isVehicleOccupant(player)) {
+        if ((!mountable && Mounts.isMounted(player)) || Vehicle.isVehicleOccupant(player)) {
             Mounts.showBlocked(player)
             return false
         }
         if (Item.getFromItemStack(player.itemInMainHand) !== this) return false
 
-        Combat.playerStates.getOrCreate(player).heldThrowable = this
+        val state = Combat.playerStates.getOrCreate(player)
+        state.heldThrowable = this
+        state.drawnAt = System.currentTimeMillis()
         return true
     }
 
@@ -89,22 +133,79 @@ class Throwable(
         // Switching the item while held cannot create or duplicate a throwable.
         if (Item.getFromItemStack(player.itemInMainHand) !== this) return
 
+        if (!mountable && Mounts.isMounted(player)) return
+        val heldMillis = System.currentTimeMillis() - state.drawnAt
+        if (vanillaFlight && !vanillaArrow && heldTicks(heldMillis) < TRIDENT_CHARGE_TICKS) return
+        val power = drawMillis?.let { drawPower(heldMillis, it) } ?: 1.0
+        if (power < MIN_DRAW_POWER) return
+        // read before the arrow flies: the shooter may hold something else when it lands
+        val powerMultiplier =
+            if (vanillaArrow) Enchants.powerMultiplier(Enchants.level(player.itemInMainHand, Enchantment.POWER)) else 1F
         val cooldown = throwCooldownMillis
-        if (cooldown == null) consumeOne(player) else startCooldown(player, cooldown)
+        if (cooldown != null) {
+            countThrow(player, cooldown)
+        } else if (drawMillis == null) {
+            consumeOne(player)
+        }
         val origin = player.position.add(0.0, player.eyeHeight, 0.0)
         val direction = origin.direction()
+        val velocity = direction.mul(throwSpeed * power).let { if (vanillaFlight) arrowLaunch(player, it, throwSpeed * power) else it }
         val instance = player.instance
+        if (vanillaArrow) {
+            val pitch = 1F / (Random.nextFloat() * 0.4F + 1.2F) + power.toFloat() * 0.5F
+            instance.playSound(Sound.sound(SoundEvent.ENTITY_ARROW_SHOOT, Sound.Source.PLAYER, 1F, pitch), player.position)
+        }
+        throwSound?.let { instance.playSound(Sound.sound(it, Sound.Source.PLAYER, 1F, 1F), player.position) }
         Projectile(
             instance = instance,
-            pos = origin.add(direction.mul(0.35)),
+            pos = if (vanillaFlight) origin.sub(0.0, 0.1, 0.0) else origin.add(direction.mul(0.35)),
             model = projectileModel,
-            direction = direction,
-            speed = throwSpeed,
+            direction = velocity.normalize(),
+            speed = velocity.length(),
             gravity = gravity,
             source = player,
             weapon = itemName,
-            onImpact = { target, point -> onImpact(ThrowableImpact(this, player, instance, target, point)) },
+            catchesFire = catchesFire,
+            vanillaArrow = vanillaArrow,
+            vanillaFlight = vanillaFlight,
+            criticalArrow = vanillaArrow && power >= 1.0,
+            onImpact = { target, point, burning ->
+                if (vanillaArrow) {
+                    val pitch = 1.2F / (Random.nextFloat() * 0.2F + 0.9F)
+                    instance.playSound(Sound.sound(SoundEvent.ENTITY_ARROW_HIT, Sound.Source.NEUTRAL, 1F, pitch), point)
+                }
+                onImpact(
+                    ThrowableImpact(
+                        this,
+                        player,
+                        instance,
+                        target,
+                        point,
+                        velocity,
+                        power = power.toFloat(),
+                        burning = burning,
+                        powerMultiplier = powerMultiplier,
+                    ),
+                )
+            },
         )
+    }
+
+    /** Vanilla's launch: random spread, plus the shooter's own movement (vertical only in the air). */
+    private fun arrowLaunch(
+        player: Player,
+        aimed: Vec,
+        speed: Double,
+    ): Vec {
+        fun spread() = ARROW_SPREAD * (Random.nextDouble() - Random.nextDouble()) * speed
+
+        val positions = Combat.playerStates[player]?.previousPositions.orEmpty()
+        val moved =
+            if (positions.size < 2) Vec.ZERO else positions[positions.size - 1].sub(positions[positions.size - 2]).asVec()
+        val carried = if (moved.length() > MAX_SHOOTER_MOVEMENT) Vec.ZERO else moved
+        return aimed
+            .add(spread(), spread(), spread())
+            .add(carried.x(), if (player.isOnGround) 0.0 else carried.y(), carried.z())
     }
 
     /**
@@ -137,7 +238,10 @@ class Throwable(
             gravity = gravity,
             weapon = itemName,
             ignoredEntities = ignored,
-            onImpact = { target, point -> onImpact(ThrowableImpact(this, thrower, instance, target, point, targets)) },
+            catchesFire = catchesFire,
+            onImpact = { target, point, burning ->
+                onImpact(ThrowableImpact(this, thrower, instance, target, point, direction, targets, burning = burning))
+            },
         )
         return true
     }
@@ -147,16 +251,30 @@ class Throwable(
     }
 
     private fun isOnCooldown(player: Player): Boolean {
-        val readyAt = Combat.playerStates[player]?.throwableCooldowns?.get(name) ?: return false
-        return System.currentTimeMillis() < readyAt
+        return System.currentTimeMillis() < (readyAt[player.uuid] ?: return false)
+    }
+
+    private fun countThrow(
+        player: Player,
+        cooldownMillis: Long,
+    ) {
+        val thrown = (throwCounts[player.uuid] ?: 0) + 1
+        throwCounts[player.uuid] = thrown % throwsPerCooldown
+        if (thrown == throwsPerCooldown) startCooldown(player, cooldownMillis)
     }
 
     private fun startCooldown(
         player: Player,
         cooldownMillis: Long,
     ) {
-        Combat.playerStates.getOrCreate(player).throwableCooldowns[name] = System.currentTimeMillis() + cooldownMillis
-        player.sendPacket(SetCooldownPacket(cooldownGroup, (cooldownMillis / MinecraftServer.TICK_MS).toInt()))
+        readyAt[player.uuid] = System.currentTimeMillis() + cooldownMillis
+        showCooldown(player)
+    }
+
+    /** Shows what is left of the cooldown; a client that just joined knows nothing of it. */
+    internal fun showCooldown(player: Player) {
+        val remaining = (readyAt[player.uuid] ?: return) - System.currentTimeMillis()
+        if (remaining > 0) player.sendPacket(SetCooldownPacket(cooldownGroup, (remaining / MinecraftServer.TICK_MS).toInt()))
     }
 
     private fun consumeOne(player: Player) {
@@ -175,6 +293,18 @@ class Throwable(
         player.refreshActiveHand(false, false, false)
         player.clearItemUse()
     }
+}
+
+/** Whole ticks like vanilla counts them, so a full draw is never a few ms short. */
+private fun heldTicks(heldMillis: Long): Long = (heldMillis + MinecraftServer.TICK_MS / 2) / MinecraftServer.TICK_MS
+
+/** Vanilla's bow charge curve, from 0 to 1. */
+internal fun drawPower(
+    heldMillis: Long,
+    drawMillis: Long,
+): Double {
+    val drawn = heldTicks(heldMillis) * MinecraftServer.TICK_MS.toDouble() / drawMillis
+    return ((drawn * drawn + drawn * 2) / 3).coerceIn(0.0, 1.0)
 }
 
 /** The launch direction whose low arc reaches [offset] under per-tick [gravity], or null when out of reach. */

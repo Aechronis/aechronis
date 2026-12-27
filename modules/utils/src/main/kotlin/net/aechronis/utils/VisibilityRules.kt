@@ -82,9 +82,30 @@ object VisibilityRules {
             viewer.sendPacket(playerInfoPacket(player))
         }
         player.updateViewableRule(viewRule)
+        viewers.forEach { refreshMountedViewer(player, viewRule, it) }
         viewers.filter { viewRule?.invoke(it) == false }.forEach { viewer ->
             viewer.sendPacket(PlayerInfoRemovePacket(player.uuid))
         }
+    }
+
+    /**
+     * Minestom skips mounted players, on either side, when a rule changes. Without this a rider keeps
+     * the corpse of someone who respawned, or never sees them again. Going through the viewer's side
+     * works while they are mounted, as long as what it is asked about is not, hence the mount.
+     */
+    private fun refreshMountedViewer(
+        player: Player,
+        viewRule: ((Player) -> Boolean)?,
+        viewer: Player,
+    ) {
+        if (viewer.instance == null || viewer.instance !== player.instance) return
+        if (viewer.vehicle == null && player.vehicle == null) return
+        if ((viewRule?.invoke(viewer) != false) == player.isViewer(viewer)) return
+        val shown = player.vehicle ?: player
+        // Hiding the mount they share would throw the viewer off it.
+        if (shown === viewer.vehicle) return
+        viewer.updateViewerRule { it !== shown }
+        viewer.updateViewerRule(null)
     }
 
     private fun playerInfoPacket(player: Player): PlayerInfoUpdatePacket {

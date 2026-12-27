@@ -1,0 +1,49 @@
+{
+  "providers": [
+    {
+      "type": "bitmap",
+      "file": "aechronis:font/bandage.png",
+      "height": 6,
+      "ascent": 6,
+      "chars": [
+        "\ue100\ue101",
+        "\ue102\ue103",
+        "\ue104\ue105",
+        "\ue106\ue107",
+        "\ue108\ue109",
+        "\ue10a\ue10b",
+        "\ue10c\ue10d",
+        "\ue10e\ue10f",
+        "\ue110\ue111",
+        "\ue112\ue113",
+        "\ue114\ue115",
+        "\ue116\ue117",
+        "\ue118\ue119",
+        "\ue11a\ue11b",
+        "\ue11c\ue11d",
+        "\ue11e\ue11f",
+        "\ue120\ue121",
+        "\ue122\ue123",
+        "\ue124\ue125",
+        "\ue126\ue127",
+        "\ue128\ue129",
+        "\ue12a\ue12b",
+        "\ue12c\ue12d",
+        "\ue12e\ue12f",
+        "\ue130\ue131",
+        "\ue132\ue133",
+        "\ue134\ue135",
+        "\ue136\ue137",
+        "\ue138\ue139",
+        "\ue13a\ue13b",
+        "\ue13c\ue13d",
+        "\ue13e\ue13f",
+        "\ue140\ue141",
+        "\ue142\ue143",
+        "\ue144\ue145",
+        "\ue146\ue147",
+        "\ue148\u0000"
+      ]
+    }
+  ]
+}
