@@ -1,20 +1,19 @@
-/**
- * Port commands
- * /port [command]
- */
+// Port commands
+// /port [command]
 
 package net.aechronis.nodes.commands
 
 import net.aechronis.nodes.Message
-import net.aechronis.nodes.Nodes
 import net.aechronis.nodes.commands.arguments.ArgumentPort
 import net.aechronis.nodes.constants.DiplomaticRelationship
 import net.aechronis.nodes.objects.Building
 import net.aechronis.nodes.objects.NodesCommand
 import net.aechronis.nodes.objects.Port
 import net.aechronis.nodes.objects.Town
+import net.aechronis.nodes.objects.portWarpTimeMs
 import net.aechronis.nodes.tasks.PortWarpTask
 import net.aechronis.nodes.utils.ChatColor
+import kotlin.math.sqrt
 
 class PortCommand : NodesCommand("port") {
     init {
@@ -22,7 +21,7 @@ class PortCommand : NodesCommand("port") {
             Message.print(player, "${ChatColor.BOLD}[Nodes] Port Commands:")
             Message.print(player, "/port list${ChatColor.WHITE}: List all ports")
             Message.print(player, "/port info${ChatColor.WHITE}: Print info about a port")
-            Message.print(player, "/port warp${ChatColor.WHITE}: Warp to a port within the source port's tier range")
+            Message.print(player, "/port warp${ChatColor.WHITE}: Warp to another port (travel time depends on distance)")
         }
 
         addSubcommand(PortListCommand())
@@ -95,15 +94,11 @@ class PortWarpCommand : NodesCommand("warp") {
                 return@addSyntax
             }
 
-            // check destination is within the source port's tier range
-            val maxDist = source.maxWarpDistance
-            val maxDistSq: Long = maxDist.toLong() * maxDist.toLong()
+            // warp time is based on distance, adjusted by source port tier
             val dx = (source.chunkX - dest.chunkX).toLong() * 16L
             val dz = (source.chunkZ - dest.chunkZ).toLong() * 16L
-            if (dx * dx + dz * dz > maxDistSq) {
-                Message.error(player, "Port ${dest.name} is out of range for a tier ${source.tier} port (max $maxDist blocks)")
-                return@addSyntax
-            }
+            val distanceBlocks = sqrt((dx * dx + dz * dz).toDouble())
+            val warpTimeMs = portWarpTimeMs(distanceBlocks, source.tier)
 
             // check port access
             if (!dest.isPublic) {
@@ -139,7 +134,7 @@ class PortWarpCommand : NodesCommand("warp") {
                 player,
                 player.position,
                 dest,
-                Nodes.config.portWarpTime,
+                warpTimeMs,
             )
 
             // run asynchronous warp timer

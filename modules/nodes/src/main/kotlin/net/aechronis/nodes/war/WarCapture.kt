@@ -1,11 +1,14 @@
 package net.aechronis.nodes.war
 
 import net.aechronis.nodes.Nodes
+import net.aechronis.nodes.objects.Building
 import net.aechronis.nodes.objects.Nation
+import net.aechronis.nodes.objects.Port
 import net.aechronis.nodes.objects.Resident
 import net.aechronis.nodes.objects.Territory
 import net.aechronis.nodes.objects.TerritoryChunk
 import net.aechronis.nodes.objects.Town
+import net.aechronis.nodes.tasks.PortWarpTask
 import net.aechronis.nodes.war.serdes.WarSerializer
 
 /** Applies chunk/core captures and town defeat decisions under the occupation persistence lock. */
@@ -20,13 +23,16 @@ internal class WarCapture(
         defeatedTown: Town,
         mode: AttackMode,
     ): TownDefeatOutcome {
+        val defeatedTerritories = defeatedTown.territories.mapNotNull(Territory::fromId)
         if (mode != AttackMode.WAR) {
             // An AI town is not held as a colony: its land joins the attacker's town outright.
             if (defeatedTown.isAi) {
                 Town.merge(attackerTown, defeatedTown, annexed = true)
+                defeatedTerritories.forEach(PortWarpTask::cancelWarpsToPortsInTerritoryIfAccessRevoked)
                 return TownDefeatOutcome.ABSORBED
             }
             Town.annex(attackerTown, defeatedTown, colonized = mode == AttackMode.COLONIZATION)
+            defeatedTerritories.forEach(PortWarpTask::cancelWarpsToPortsInTerritoryIfAccessRevoked)
             WarSerializer.save(false)
             return TownDefeatOutcome.ANNEXED
         }
@@ -39,10 +45,12 @@ internal class WarCapture(
         val outcome = when {
             defeatedTown.lives > 1 -> {
                 Town.annex(attackerTown, defeatedTown)
+                defeatedTerritories.forEach(PortWarpTask::cancelWarpsToPortsInTerritoryIfAccessRevoked)
                 TownDefeatOutcome.LOST_LIFE
             }
             rules.canAnnexDefeatedTown(mode) -> {
                 Town.annex(attackerTown, defeatedTown)
+                defeatedTerritories.forEach(PortWarpTask::cancelWarpsToPortsInTerritoryIfAccessRevoked)
                 TownDefeatOutcome.ANNEXED
             }
             else -> TownDefeatOutcome.FINAL_LIFE_PROTECTED
@@ -182,6 +190,8 @@ internal class WarCapture(
                             presentation.townDefeated(outcome, attackerTown, territoryTown, defeatedTownName, attacker)
                         }
                     }
+
+                    PortWarpTask.cancelWarpsToPortsInTerritoryIfAccessRevoked(territory)
                 }
             }
         }
@@ -243,6 +253,11 @@ internal class WarCapture(
                 }
 
                 presentation.capturedChunk(attack.mode, attacker, chunk)
+            }
+
+            val port = Building.getAt(chunk.coord.x, chunk.coord.z) as? Port
+            if (port != null) {
+                PortWarpTask.cancelWarpsToPortIfAccessRevoked(port)
             }
 
             // update minimaps
