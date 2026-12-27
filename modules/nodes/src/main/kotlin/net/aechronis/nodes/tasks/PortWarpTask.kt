@@ -1,7 +1,12 @@
 package net.aechronis.nodes.tasks
 
 import net.aechronis.nodes.Message
+import net.aechronis.nodes.constants.DiplomaticRelationship
+import net.aechronis.nodes.objects.Coord
 import net.aechronis.nodes.objects.Port
+import net.aechronis.nodes.objects.Territory
+import net.aechronis.nodes.objects.TerritoryChunk
+import net.aechronis.nodes.objects.Town
 import net.aechronis.nodes.utils.ChatColor
 import net.aechronis.server.modules.ModuleScheduler
 import net.minestom.server.coordinate.Pos
@@ -29,6 +34,44 @@ class PortWarpTask(
             activeWarps.values.forEach { it.task?.cancel() }
             activeWarps.clear()
         }
+
+        internal fun cancelWarpsToPortIfAccessRevoked(port: Port) {
+            for ((player, warp) in activeWarps) {
+                if (warp.destination !== port) continue
+                if (hasPortWarpAccess(player, port)) continue
+                warp.cancel("${ChatColor.RED}Warp to ${port.name} cancelled because port access was lost")
+            }
+        }
+
+        internal fun cancelWarpsToPortsInTerritoryIfAccessRevoked(territory: Territory) {
+            for ((player, warp) in activeWarps) {
+                val destinationChunk = TerritoryChunk.fromCoord(Coord(warp.destination.chunkX, warp.destination.chunkZ)) ?: continue
+                if (destinationChunk.territory !== territory) continue
+                if (hasPortWarpAccess(player, warp.destination)) continue
+                warp.cancel("${ChatColor.RED}Warp to ${warp.destination.name} cancelled because port access was lost")
+            }
+        }
+
+        internal fun hasPortWarpAccess(player: Player, port: Port): Boolean {
+            if (port.isPublic) {
+                val chunk = TerritoryChunk.fromCoord(Coord(port.chunkX, port.chunkZ))
+                val territory = chunk?.territory
+                val occupier = chunk?.occupier ?: territory?.occupier
+                if (occupier == null || occupier === territory?.town) return true
+                return canAccessPortOwner(player, occupier)
+            }
+            val owner = Port.getOwner(port) ?: return true
+            return canAccessPortOwner(player, owner)
+        }
+
+        private fun canAccessPortOwner(player: Player, owner: Town): Boolean = when (Town.relationshipOfPlayerToTown(player, owner)) {
+            DiplomaticRelationship.TOWN,
+            DiplomaticRelationship.NATION,
+            DiplomaticRelationship.ALLY,
+            -> true
+
+            else -> false
+        }
     }
 
     // remaining time counter
@@ -36,6 +79,12 @@ class PortWarpTask(
 
     private var task: Task? = null
     private val initialVehicle = player.vehicle
+
+    private fun cancel(message: String) {
+        if (!activeWarps.remove(player, this)) return
+        task?.cancel()
+        Message.announcement(player, message)
+    }
 
     private var portPos = Pos(
         (destination.chunkX * 16 + 8).toDouble(),
