@@ -120,10 +120,7 @@ class ViaServer(
                                     return
                                 }
                                 channels.add(channel)
-                                val compression =
-                                    MinecraftWireCodec.Compression {
-                                        channel.attr(ViaPlayerConnection.KEY)?.get()?.incomingLimit() ?: ServerFlag.MAX_PACKET_SIZE_PRE_AUTH
-                                    }
+                                val compression = MinecraftWireCodec.Compression()
                                 val player = ViaPlayerConnection(channel, compression, players::remove)
                                 players.add(player)
                                 val connection = ViaChannelInitializer.createUserConnection(channel, false)

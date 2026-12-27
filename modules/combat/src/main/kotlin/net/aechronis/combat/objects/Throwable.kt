@@ -103,7 +103,7 @@ class Throwable(
     internal fun withHoldToThrow(itemStack: ItemStack): ItemStack {
         val holdable =
             itemStack
-                .with(DataComponents.CONSUMABLE, Consumable(3600f, useAnimation, SoundEvent.INTENTIONALLY_EMPTY, false, emptyList()))
+                .with(DataComponents.CONSUMABLE, Consumable(3600f, useAnimation, null, false, emptyList()))
                 .with(DataComponents.USE_EFFECTS, if (drawMillis != null || vanillaFlight) UseEffects.DEFAULT else HOLD_TO_THROW_EFFECTS)
         val cooldown = throwCooldownMillis ?: return holdable
         return holdable.with(DataComponents.USE_COOLDOWN, UseCooldown(cooldown / 1000f, cooldownGroup))

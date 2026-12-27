@@ -13,7 +13,6 @@ import net.minestom.server.event.player.PlayerPacketEvent
 import net.minestom.server.event.player.PlayerPacketOutEvent
 import net.minestom.server.item.ItemStack
 import net.minestom.server.item.Material
-import net.minestom.server.network.packet.client.play.ClientAnimationPacket
 import net.minestom.server.network.packet.client.play.ClientClickWindowPacket
 import net.minestom.server.network.packet.client.play.ClientCreativeInventoryActionPacket
 import net.minestom.server.network.packet.client.play.ClientHeldItemChangePacket
@@ -22,6 +21,7 @@ import net.minestom.server.network.packet.client.play.ClientPickItemFromBlockPac
 import net.minestom.server.network.packet.client.play.ClientPickItemFromEntityPacket
 import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket
 import net.minestom.server.network.packet.client.play.ClientPlayerBlockPlacementPacket
+import net.minestom.server.network.packet.client.play.ClientPunchPacket
 import net.minestom.server.network.packet.client.play.ClientUseItemPacket
 import net.minestom.server.network.packet.server.ServerPacket
 import net.minestom.server.network.packet.server.play.AcknowledgeBlockChangePacket
@@ -199,7 +199,7 @@ internal object VehicleSeatHotbar {
                 event.isCancelled = true
                 VehicleRegistry.ride(player)?.let { it.vehicle.onUseInput(player) }
             }
-            is ClientAnimationPacket -> event.isCancelled = true
+            is ClientPunchPacket -> event.isCancelled = true
             else -> Unit
         }
     }

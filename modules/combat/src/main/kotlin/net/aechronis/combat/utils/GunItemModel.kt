@@ -1,17 +1,17 @@
 package net.aechronis.combat.utils
 
 import net.minestom.server.component.DataComponents
-import net.minestom.server.instance.block.Block
+import net.minestom.server.instance.block.BlockKeys
 import net.minestom.server.item.ItemStack
 import net.minestom.server.item.Material
 import net.minestom.server.item.component.CustomModelData
 import net.minestom.server.item.component.Tool
-import net.minestom.server.registry.RegistryTag
+import net.minestom.server.registry.HolderSet
 
 // instant breaking never enters the clients sustained mining state, which would
 // suppress right-click input during automatic fire
 internal val GUN_MINING_TOOL =
-    Tool(listOf(Tool.Rule(RegistryTag.direct(Block.SCULK_VEIN.registryKey()), 1_000_000_000F, false)), 0F, 0, false)
+    Tool(listOf(Tool.Rule(HolderSet.direct(BlockKeys.SCULK_VEIN), 1_000_000_000F, false)), 0F, 0, false)
 
 internal fun gunItemModel(
     item: ItemStack,

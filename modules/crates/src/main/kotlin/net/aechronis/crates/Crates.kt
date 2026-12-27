@@ -199,6 +199,8 @@ object Crates {
             when {
                 crate.rewards.isEmpty() -> "This crate has no rewards yet."
                 CrateKeys.count(player.uuid, crate.id) <= 0 -> "You don't have any ${crate.title} keys."
+                // A roll that throws halfway would hand out rewards without using their keys.
+                crate.rewards.any { runCatching { it.stack }.isFailure } -> "This crate has an unreadable reward. Please contact staff."
                 else -> return true
             }
         fail(player, error)

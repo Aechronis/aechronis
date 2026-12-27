@@ -19,6 +19,9 @@ import net.minestom.server.event.player.PlayerUseItemOnBlockEvent
 import net.minestom.server.timer.TaskSchedule
 
 object AimingListener {
+    // 26.3: from here on the client reports left clicks only, never the swing of a right click
+    private const val PUNCH_PROTOCOL_VERSION = 777
+
     private fun onPlayerUseItem(event: PlayerUseItemEvent) {
         val player = event.player
         // crossbow material is only for its pose; don't start vanilla charging
@@ -37,8 +40,10 @@ object AimingListener {
     private fun onPlayerBlockInteract(event: PlayerBlockInteractEvent) {
         if (event.hand != PlayerHand.MAIN || Item.getFromItemStack(event.player.itemInMainHand) !is Gun) return
         event.isCancelled = true
-        // only a block click is followed by a client arm swing
-        Combat.playerStates.getOrCreate(event.player).lastBlockClickMs = System.currentTimeMillis()
+        // only a block click is followed by a client arm swing, which Via turns into a punch
+        if (event.player.playerConnection.protocolVersion < PUNCH_PROTOCOL_VERSION) {
+            Combat.playerStates.getOrCreate(event.player).lastBlockClickMs = System.currentTimeMillis()
+        }
         refreshRightClickAim(event.player)
     }
 

@@ -1,6 +1,7 @@
 package net.aechronis.crates.objects
 
 import kotlinx.serialization.Serializable
+import net.aechronis.server.io.SavedItems
 import net.kyori.adventure.nbt.BinaryTagIO
 import net.minestom.server.MinecraftServer
 import net.minestom.server.item.ItemStack
@@ -24,10 +25,7 @@ class CrateReward(
     val weight: Double,
 ) {
     val stack: ItemStack by lazy {
-        ItemStack.fromItemNBT(
-            BinaryTagIO.reader().readNameless(ByteArrayInputStream(Base64.getDecoder().decode(item))),
-            MinecraftServer.process(),
-        )
+        SavedItems.decode(BinaryTagIO.reader().readNameless(ByteArrayInputStream(Base64.getDecoder().decode(item))))
     }
 
     companion object {

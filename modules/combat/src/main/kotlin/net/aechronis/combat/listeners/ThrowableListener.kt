@@ -13,8 +13,10 @@ import net.minestom.server.event.item.PlayerCancelItemUseEvent
 import net.minestom.server.event.item.PlayerFinishItemUseEvent
 import net.minestom.server.event.player.PlayerChangeHeldSlotEvent
 import net.minestom.server.event.player.PlayerDeathEvent
+import net.minestom.server.event.player.PlayerPacketEvent
 import net.minestom.server.event.player.PlayerSpawnEvent
 import net.minestom.server.event.player.PlayerSwapItemEvent
+import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket
 
 object ThrowableListener {
     private fun heldThrowable(player: Player): Throwable? = Combat.playerStates[player]?.heldThrowable
@@ -26,6 +28,12 @@ object ThrowableListener {
 
     private fun onCancelItemUse(event: PlayerCancelItemUseEvent) {
         heldThrowable(event.player)?.release(event.player)
+    }
+
+    // Opening the pause menu ends item use on the client. Minestom raises no event for it, and it is not a throw.
+    private fun onPacket(event: PlayerPacketEvent) {
+        val packet = event.packet as? ClientPlayerActionPacket ?: return
+        if (packet.status == ClientPlayerActionPacket.Status.CANCEL_USE_ITEM) Combat.playerStates[event.player]?.clearThrowable()
     }
 
     private fun onFinishItemUse(event: PlayerFinishItemUseEvent) {
@@ -66,6 +74,7 @@ object ThrowableListener {
     fun init() {
         Combat.eventNode.addListener(PlayerBeginItemUseEvent::class.java, ThrowableListener::onBeginItemUse)
         Combat.eventNode.addListener(PlayerCancelItemUseEvent::class.java, ThrowableListener::onCancelItemUse)
+        Combat.eventNode.addListener(PlayerPacketEvent::class.java, ThrowableListener::onPacket)
         Combat.eventNode.addListener(PlayerFinishItemUseEvent::class.java, ThrowableListener::onFinishItemUse)
         Combat.eventNode.addListener(PlayerDeathEvent::class.java, ThrowableListener::onPlayerDeath)
         Combat.eventNode.addListener(PlayerChangeHeldSlotEvent::class.java, ThrowableListener::onHeldSlotChange)

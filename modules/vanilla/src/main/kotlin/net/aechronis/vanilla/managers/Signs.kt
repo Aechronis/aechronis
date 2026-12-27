@@ -22,6 +22,7 @@ import net.minestom.server.instance.Instance
 import net.minestom.server.instance.block.Block
 import net.minestom.server.instance.block.BlockFace
 import net.minestom.server.instance.block.BlockHandler
+import net.minestom.server.instance.block.SignTextSlot
 import net.minestom.server.instance.block.rule.BlockPlacementRule
 import net.minestom.server.item.Material
 import net.minestom.server.network.packet.server.play.OpenSignEditorPacket
@@ -96,14 +97,15 @@ object Signs {
 
     private fun onEdit(event: PlayerEditSignEvent) {
         val session = sessions.remove(event.player) ?: return
-        if (session.instance !== event.instance || session.position != event.blockPosition || session.front != event.isFrontText) return
+        val front = event.textSlot == SignTextSlot.FRONT
+        if (session.instance !== event.instance || session.position != event.blockPosition || session.front != front) return
 
         val current = event.instance.getBlock(event.blockPosition)
         if (!isSign(current) || current.nbtOrEmpty().getBoolean(WAXED, false)) return
         val nbt =
             current
                 .nbtOrEmpty()
-                .put(if (event.isFrontText) FRONT_TEXT else BACK_TEXT, text(event.lines))
+                .put(if (front) FRONT_TEXT else BACK_TEXT, text(event.lines))
                 .putBoolean(WAXED, false)
         val edited = current.withNbt(nbt).withHandler(handlerFor(current))
         event.instance.setBlock(event.blockPosition, edited)
@@ -119,7 +121,7 @@ object Signs {
     ) {
         if (block.nbtOrEmpty().getBoolean(WAXED, false)) return
         sessions[player] = EditSession(instance, BlockVec(position), front)
-        player.sendPacket(OpenSignEditorPacket(position, front))
+        player.sendPacket(OpenSignEditorPacket(position, if (front) SignTextSlot.FRONT else SignTextSlot.BACK))
     }
 
     private fun handlerFor(block: Block): BlockHandler =

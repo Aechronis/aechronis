@@ -1,11 +1,12 @@
 package net.aechronis.vanilla.serdes
 
+import net.aechronis.server.io.SavedItems
 import net.aechronis.vanilla.objects.StorageContents
 import net.kyori.adventure.nbt.CompoundBinaryTag
 import net.kyori.adventure.nbt.ListBinaryTag
-import net.minestom.server.item.ItemStack
 
 object StorageDeserializer {
+    /** Throws if any item cannot be read, so incomplete contents never replace the stored ones. */
     fun deserialize(data: CompoundBinaryTag): StorageContents {
         val contents = StorageContents()
         val items = data.getList(StorageSerializer.ITEMS_KEY)
@@ -24,14 +25,7 @@ object StorageDeserializer {
             val slot = entry.getByte("Slot", -1)
             if (slot < 0 || slot >= inventory.size) continue
 
-            val itemBuilder = CompoundBinaryTag.builder()
-            for (key in entry.keySet()) {
-                if (key != "Slot") {
-                    itemBuilder.put(key, entry.get(key)!!)
-                }
-            }
-            val item = runCatching { ItemStack.fromItemNBT(itemBuilder.build()) }.getOrNull() ?: continue
-            inventory.setItemStack(slot.toInt(), item)
+            inventory.setItemStack(slot.toInt(), SavedItems.decodeSlot(entry))
         }
     }
 }

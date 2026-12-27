@@ -7,6 +7,8 @@ import io.netty.channel.ChannelHandlerContext
 import io.netty.handler.codec.ByteToMessageDecoder
 import io.netty.handler.codec.MessageToByteEncoder
 import io.netty.handler.codec.MessageToMessageCodec
+import io.netty.handler.codec.MessageToMessageEncoder
+import net.minestom.server.network.ConnectionState
 import java.util.zip.Deflater
 import java.util.zip.Inflater
 import javax.crypto.Cipher
@@ -83,29 +85,37 @@ internal object MinecraftWireCodec {
         }
     }
 
-    class Compression(
-        private val limit: () -> Int,
-    ) : MessageToMessageCodec<ByteBuf, ByteBuf>() {
+    /**
+     * Compression is agreed during login but only starts after it, in each direction separately:
+     * outgoing after the login success packet, incoming after the client's acknowledgement of it.
+     * Used only on the event loop.
+     */
+    class Compression : MessageToMessageEncoder<ByteBuf>() {
         private var threshold = -1
+        private var outgoing = false
 
-        fun enable(threshold: Int) {
+        fun agree(threshold: Int) {
+            check(this.threshold < 0) { "Compression already agreed" }
             this.threshold = threshold
         }
 
-        override fun decode(
-            ctx: ChannelHandlerContext,
-            input: ByteBuf,
-            output: MutableList<Any>,
-        ) {
-            output.add(if (threshold < 0) input.retain() else decompress(input, limit()))
+        fun loginSucceeded() {
+            outgoing = threshold >= 0
         }
+
+        /** Opens a frame the client sent in [state]; the caller still owns [frame]. */
+        fun open(
+            frame: ByteBuf,
+            state: ConnectionState,
+            limit: Int,
+        ): ByteBuf = if (threshold < 0 || state == ConnectionState.LOGIN) frame.retain() else decompress(frame, limit)
 
         override fun encode(
             ctx: ChannelHandlerContext,
             input: ByteBuf,
             output: MutableList<Any>,
         ) {
-            if (threshold < 0) {
+            if (!outgoing) {
                 output.add(input.retain())
                 return
             }

@@ -1,6 +1,7 @@
 package net.aechronis.bundles
 
 import net.aechronis.bundles.listeners.BundleListener
+import net.aechronis.server.io.SavedItems
 import net.aechronis.utils.ItemOrigin
 import net.aechronis.utils.ItemTransport.MAX_ITEM_NBT_BYTES
 import net.aechronis.utils.ItemTransport.isSafeForTransport
@@ -191,11 +192,11 @@ object Bundles {
             val slot = entry.getByte(SLOT_KEY, -1).toInt()
             if (slot < 0) return null
 
-            val itemBuilder = CompoundBinaryTag.builder()
-            for (key in entry.keySet()) {
-                if (key != SLOT_KEY) itemBuilder.put(key, entry.get(key)!!)
-            }
-            val item = runCatching { ItemStack.fromItemNBT(itemBuilder.build()) }.getOrNull() ?: return null
+            // An unreadable item leaves the whole bundle packed, with its contents still stored.
+            val item =
+                runCatching { SavedItems.decodeSlot(entry) }
+                    .onFailure { System.err.println("[Bundles] Could not read a packed item: ${it.message}") }
+                    .getOrNull() ?: return null
             if (!isSafeForTransport(item)) return null
             stored += StoredItem(slot, item)
         }

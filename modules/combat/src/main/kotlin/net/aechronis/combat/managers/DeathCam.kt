@@ -30,7 +30,6 @@ import net.minestom.server.event.player.PlayerPacketEvent
 import net.minestom.server.event.player.PlayerPacketOutEvent
 import net.minestom.server.event.player.PlayerRespawnEvent
 import net.minestom.server.instance.Instance
-import net.minestom.server.network.packet.client.play.ClientAnimationPacket
 import net.minestom.server.network.packet.client.play.ClientAttackPacket
 import net.minestom.server.network.packet.client.play.ClientClickWindowPacket
 import net.minestom.server.network.packet.client.play.ClientCreativeInventoryActionPacket
@@ -39,6 +38,7 @@ import net.minestom.server.network.packet.client.play.ClientPickItemFromBlockPac
 import net.minestom.server.network.packet.client.play.ClientPickItemFromEntityPacket
 import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket
 import net.minestom.server.network.packet.client.play.ClientPlayerBlockPlacementPacket
+import net.minestom.server.network.packet.client.play.ClientPunchPacket
 import net.minestom.server.network.packet.client.play.ClientSpectatorActionPacket
 import net.minestom.server.network.packet.client.play.ClientStatusPacket
 import net.minestom.server.network.packet.client.play.ClientTeleportToEntityPacket
@@ -371,7 +371,7 @@ object DeathCam {
             }
 
             // Minestom lets the dead hit, use and loot like anyone else, and the camera points at the player's own body.
-            is ClientAnimationPacket, is ClientAttackPacket, is ClientInteractEntityPacket, is ClientPlayerBlockPlacementPacket,
+            is ClientPunchPacket, is ClientAttackPacket, is ClientInteractEntityPacket, is ClientPlayerBlockPlacementPacket,
             is ClientUseItemPacket, is ClientSpectatorActionPacket, is ClientTeleportToEntityPacket,
             -> {
                 event.isCancelled = true

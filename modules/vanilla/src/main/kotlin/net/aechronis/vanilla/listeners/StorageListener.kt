@@ -29,9 +29,9 @@ object StorageListener {
             return
         }
         val key = Storage.keyFor(instance, pos)
-        val contents = Storage.loadOrCreate(key)
-
         event.isCancelled = true
+        val contents = Storage.loadFor(player, key) ?: return
+
         contents.inventory.viewers
             .toList()
             .forEach { it.closeInventory() }
@@ -66,7 +66,7 @@ object StorageListener {
         if (!event.consumeStationInteraction()) return
 
         val key = Storage.keyFor(event.instance, event.blockPosition)
-        val contents = Storage.loadOrCreate(key)
+        val contents = Storage.loadFor(event.player, key) ?: return
         event.player.openInventory(contents.inventory)
     }
 

@@ -94,7 +94,7 @@ class CombatAdminEnchantCommand : Command("enchant", "combat.admin") {
             Message.print(sender, "Usage: /combatadmin enchant <enchantment> <level> (0 removes)")
         }
 
-        val enchantmentArg = ArgumentType.ResourceLocation("enchantment")
+        val enchantmentArg = ArgumentType.Key("enchantment")
         val levelArg = ArgumentType.Integer("level").between(0, 255)
 
         addSyntax({ player: Player, context -> enchant(player, context[enchantmentArg], context[levelArg]) }, enchantmentArg, levelArg)

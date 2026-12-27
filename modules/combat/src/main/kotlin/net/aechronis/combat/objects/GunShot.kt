@@ -73,7 +73,7 @@ internal class GunShot(
                     if (hit.t >= distance) continue
                     // The vanilla block-break effect: the block's own break sound and particles.
                     instance.sendGroupedPacket(
-                        WorldEventPacket(WorldEvent.PARTICLES_DESTROY_BLOCK.id(), position, hit.obj.stateId(), false),
+                        WorldEventPacket(WorldEvent.PARTICLES_AND_SOUND_DESTROY_BLOCK.id(), position, hit.obj.stateId(), false),
                     )
                     BlockRestoreManager.temporarilyReplace(instance, position, hit.obj, Block.AIR)
                     broken += LoggedBlockChange(position, hit.obj, Block.AIR)

@@ -21,8 +21,8 @@ import net.minestom.server.item.ItemStack
 import net.minestom.server.item.Material
 import net.minestom.server.item.component.EnchantmentList
 import net.minestom.server.item.enchant.Enchantment
+import net.minestom.server.registry.HolderSet
 import net.minestom.server.registry.RegistryKey
-import net.minestom.server.registry.RegistryTag
 import java.util.concurrent.ThreadLocalRandom
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -104,7 +104,7 @@ object Enchants {
                 Enchantment
                     .builder()
                     .description(name)
-                    .supportedItems(RegistryTag.direct(Material.ECHO_SHARD))
+                    .supportedItems(HolderSet.direct(Material.ECHO_SHARD))
                     .maxLevel(255)
                     .build(),
             )

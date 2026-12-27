@@ -14,9 +14,9 @@ import kotlinx.serialization.json.putJsonObject
 import net.aechronis.nodes.objects.ActiveBuilding
 import net.aechronis.nodes.objects.BuildingSaveState
 import net.aechronis.nodes.objects.Port
+import net.aechronis.server.io.SavedItems
 import net.kyori.adventure.nbt.TagStringIO
 import net.minestom.server.coordinate.BlockVec
-import net.minestom.server.item.ItemStack
 
 internal object BuildingJsonCodec {
     fun encode(snapshot: BuildingSaveState): String = buildJsonObject {
@@ -58,7 +58,7 @@ internal object BuildingJsonCodec {
             ActiveBuilding.Production(
                 it.getValue("startedAt").jsonPrimitive.long,
                 it.getValue("recipe").jsonPrimitive.content,
-                it.getValue("output").jsonArray.map { item -> ItemStack.fromItemNBT(TagStringIO.tagStringIO().asCompound(item.jsonPrimitive.content)) },
+                it.getValue("output").jsonArray.map { item -> SavedItems.decode(TagStringIO.tagStringIO().asCompound(item.jsonPrimitive.content)) },
             ).also { saved ->
                 require(saved.output.isNotEmpty() && saved.output.all { item -> !item.isAir && item.amount() > 0 }) { "Invalid active building output" }
             }
@@ -69,7 +69,7 @@ internal object BuildingJsonCodec {
             position,
             json.getValue("tier").jsonPrimitive.int,
             production,
-            json["inputs"]?.jsonArray?.map { item -> ItemStack.fromItemNBT(TagStringIO.tagStringIO().asCompound(item.jsonPrimitive.content)) }.orEmpty(),
+            json["inputs"]?.jsonArray?.map { item -> SavedItems.decode(TagStringIO.tagStringIO().asCompound(item.jsonPrimitive.content)) }.orEmpty(),
         )
     }
 }

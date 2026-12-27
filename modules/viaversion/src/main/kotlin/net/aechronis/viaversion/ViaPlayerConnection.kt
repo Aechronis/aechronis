@@ -15,7 +15,6 @@ import net.minestom.server.adventure.MinestomAdventure
 import net.minestom.server.entity.GameMode
 import net.minestom.server.event.EventDispatcher
 import net.minestom.server.event.player.PlayerPacketOutEvent
-import net.minestom.server.extras.mojangAuth.MojangCrypt
 import net.minestom.server.network.ConnectionState
 import net.minestom.server.network.NetworkBuffer
 import net.minestom.server.network.packet.PacketReading
@@ -31,12 +30,14 @@ import net.minestom.server.network.packet.client.login.ClientEncryptionResponseP
 import net.minestom.server.network.packet.client.login.ClientLoginAcknowledgedPacket
 import net.minestom.server.network.packet.client.login.ClientLoginPluginResponsePacket
 import net.minestom.server.network.packet.client.login.ClientLoginStartPacket
+import net.minestom.server.network.packet.client.login.ClientOptionsAppliedPacket
 import net.minestom.server.network.packet.client.play.ClientConfigurationAckPacket
 import net.minestom.server.network.packet.client.play.ClientCreativeInventoryActionPacket
 import net.minestom.server.network.packet.client.status.StatusRequestPacket
 import net.minestom.server.network.packet.server.BufferedPacket
 import net.minestom.server.network.packet.server.SendablePacket
 import net.minestom.server.network.packet.server.ServerPacket
+import net.minestom.server.network.packet.server.login.LoginSuccessPacket
 import net.minestom.server.network.packet.server.login.SetCompressionPacket
 import net.minestom.server.network.player.PlayerSocketConnection
 import java.util.concurrent.CompletableFuture
@@ -46,7 +47,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-import javax.crypto.SecretKey
+import javax.crypto.Cipher
 
 /** Retains Minestom's authenticated socket-player identity, replacing only its byte transport. */
 class ViaPlayerConnection internal constructor(
@@ -77,8 +78,8 @@ class ViaPlayerConnection internal constructor(
     @Volatile private var readingState = ConnectionState.HANDSHAKE
 
     @Volatile private var configurationAcknowledgement: CompletableFuture<Void>? = null
+    private var pendingEncryption: MinecraftWireCodec.Encryption? = null
     private var encrypted = false
-    private var compressed = false
     private var translationOutput: MutableList<ByteArray>? = null
 
     // Play packets wait here for the end of the tick that sent them. Waking the event loop and
@@ -253,9 +254,14 @@ class ViaPlayerConnection internal constructor(
                         val translated = ArrayList<ByteArray>()
                         runOnEventLoop {
                             translationOutput = translated
+                            val frame = Unpooled.wrappedBuffer(receivedPacket.bytes)
                             try {
-                                transport.pipeline().context("frame-queue").fireChannelRead(Unpooled.wrappedBuffer(receivedPacket.bytes))
+                                // Opened here, not in the pipeline: only the reader knows which state the
+                                // client sent it in, and frames after the login acknowledgement are compressed.
+                                val packet = compression.open(frame, readingState, incomingLimit())
+                                transport.pipeline().context("frame-queue").fireChannelRead(packet)
                             } finally {
+                                frame.release()
                                 translationOutput = null
                             }
                         }
@@ -318,24 +324,31 @@ class ViaPlayerConnection internal constructor(
         }
     }
 
-    override fun setEncryptionKey(key: SecretKey) {
+    override fun setPendingEncryption(
+        encrypt: Cipher,
+        decrypt: Cipher,
+    ) {
+        pendingEncryption = MinecraftWireCodec.Encryption(encrypt, decrypt)
+    }
+
+    override fun enablePendingEncryption(): Boolean {
+        val encryption = pendingEncryption ?: return false
+        pendingEncryption = null
         // Login processing waits for installation before it can send encrypted responses.
         runOnEventLoop {
             check(!encrypted) { "Encryption already enabled" }
-            // Anything queued before the key was set belongs to the unencrypted stream.
+            // Anything queued before encryption was enabled belongs to the unencrypted stream.
             drainPackets()
             encrypted = true
-            transport.pipeline().addFirst(
-                "encryption",
-                MinecraftWireCodec.Encryption(MojangCrypt.getCipher(1, key), MojangCrypt.getCipher(2, key)),
-            )
+            transport.pipeline().addFirst("encryption", encryption)
         }
+        return true
     }
 
     override fun startCompression() {
         val threshold = MinecraftServer.getCompressionThreshold()
         check(threshold > 0) { "Compression threshold must be positive" }
-        // Queued like any packet, so compression starts exactly where it falls in the stream.
+        // Queued like any packet; compression itself starts once the login succeeded packet is written.
         sendPacket(SetCompressionPacket(threshold))
     }
 
@@ -510,9 +523,9 @@ class ViaPlayerConnection internal constructor(
             .addListener(ChannelFutureListener.FIRE_EXCEPTION_ON_FAILURE)
         if (next != state) serverState = next
         if (packet is SetCompressionPacket) {
-            check(!compressed) { "Compression already enabled" }
-            compression.enable(packet.threshold)
-            compressed = true
+            compression.agree(packet.threshold)
+        } else if (packet is LoginSuccessPacket) {
+            compression.loginSucceeded()
         }
     }
 
@@ -583,6 +596,7 @@ class ViaPlayerConnection internal constructor(
                 ClientKeepAlivePacket::class.java,
                 ClientLoginStartPacket::class.java,
                 ClientEncryptionResponsePacket::class.java,
+                ClientOptionsAppliedPacket::class.java,
                 ClientLoginPluginResponsePacket::class.java,
                 ClientSelectKnownPacksPacket::class.java,
                 ClientLoginAcknowledgedPacket::class.java,

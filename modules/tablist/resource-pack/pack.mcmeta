@@ -2,7 +2,7 @@
   "pack": {
     "pack_format": 97,
     "min_format": [75, 0],
-    "max_format": [97, 1],
+    "max_format": [104, 0],
     "description": "§6§lAechronis\n§7Tab list"
   }
 }

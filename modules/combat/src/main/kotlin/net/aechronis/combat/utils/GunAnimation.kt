@@ -141,7 +141,8 @@ internal fun stowedGunItem(
             "${if (gun.getAmmo(item) > 0) gun.itemModel else gun.itemModelEmpty}-equip",
         ),
         static,
-    ).with(DataComponents.SWING_ANIMATION, GUN_SWING_ANIMATION)
+    ).with(DataComponents.ATTACK_ANIMATION, GUN_SWING_ANIMATION)
+        .with(DataComponents.INTERACT_ANIMATION, GUN_SWING_ANIMATION)
         .with(DataComponents.USE_COOLDOWN, GUN_USE_COOLDOWN)
 
 /** Players who opted out get plain models and no animation state, tints or clock packets. */
@@ -158,7 +159,10 @@ private fun activeGunItem(
         } else {
             item
         }
-    return active.with(DataComponents.SWING_ANIMATION, GUN_SWING_ANIMATION).with(DataComponents.USE_COOLDOWN, GUN_USE_COOLDOWN)
+    return active
+        .with(DataComponents.ATTACK_ANIMATION, GUN_SWING_ANIMATION)
+        .with(DataComponents.INTERACT_ANIMATION, GUN_SWING_ANIMATION)
+        .with(DataComponents.USE_COOLDOWN, GUN_USE_COOLDOWN)
 }
 
 /** Owns viewmodel action/motion state; ammunition still belongs to Gun. */

@@ -70,7 +70,7 @@ object FlagsMenu {
 
     // Disable the base spear's right-click use and attack swing animation on flag items.
     private fun flagItemStack(entry: FlagEntry): ItemStack = ItemStack.of(Material.WOODEN_SPEAR)
-        .with(DataComponents.SWING_ANIMATION, SwingAnimation(SwingAnimation.Type.NONE, 6))
+        .with(DataComponents.ATTACK_ANIMATION, SwingAnimation(SwingAnimation.Type.NONE, 6))
         .without(DataComponents.KINETIC_WEAPON)
         .withItemModel(NationFlagPack.flagModelId(entry.id))
         .withCustomName(Component.text("${entry.name} Flag", NamedTextColor.WHITE))

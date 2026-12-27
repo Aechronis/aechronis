@@ -10,6 +10,8 @@ import net.aechronis.vanilla.serdes.StorageSerializer
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.nbt.BinaryTagTypes
 import net.kyori.adventure.nbt.ListBinaryTag
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
 import net.minestom.server.MinecraftServer
 import net.minestom.server.coordinate.Point
 import net.minestom.server.entity.Player
@@ -92,6 +94,20 @@ object Storage {
         }
         return contents
     }
+
+    /**
+     * Null if a stored item cannot be read. The barrel is then not tracked, so its block NBT is never overwritten,
+     * and the caller must leave the block in place.
+     */
+    fun loadFor(
+        player: Player,
+        key: BlockKey,
+    ): StorageContents? =
+        runCatching { loadOrCreate(key) }
+            .onFailure { error ->
+                System.err.println("Failed to load storage at ${key.pos}: ${error.message}")
+                player.sendMessage(Component.text("This barrel holds an unreadable item. Please contact staff.", NamedTextColor.RED))
+            }.getOrNull()
 
     fun register(
         key: BlockKey,

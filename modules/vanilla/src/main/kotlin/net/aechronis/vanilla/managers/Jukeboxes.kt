@@ -1,6 +1,8 @@
 package net.aechronis.vanilla.managers
 
+import net.aechronis.server.io.SavedItems
 import net.aechronis.server.modules.ModuleScheduler
+import net.kyori.adventure.nbt.CompoundBinaryTag
 import net.kyori.adventure.sound.Sound
 import net.kyori.adventure.sound.SoundStop
 import net.minestom.server.MinecraftServer
@@ -17,7 +19,10 @@ import net.minestom.server.timer.TaskSchedule
 
 /** Vanilla jukebox storage and playback, with removable resolvers for additional playable items. */
 object Jukeboxes {
-    val RECORD_ITEM_TAG: Tag<ItemStack> = Tag.ItemStack("RecordItem")
+    val RECORD_ITEM_TAG: Tag<ItemStack> =
+        Tag
+            .NBT("RecordItem")
+            .map({ SavedItems.decode(it as CompoundBinaryTag) }, { it.toItemNBT(MinecraftServer.process()) })
     val PLAYING_TAG: Tag<Boolean> = Tag.Boolean("aechronis_playing")
 
     var enabled: Boolean = false

@@ -13,8 +13,21 @@ import net.minestom.server.network.packet.server.ServerPacket
 import net.minestom.server.network.packet.server.play.EntityMetaDataPacket
 import net.minestom.server.network.packet.server.play.EntityPositionSyncPacket
 import net.minestom.server.network.packet.server.play.PlayerPositionAndLookPacket
+import net.minestom.server.network.packet.server.play.data.PositionPath
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.Throwable
+
+private fun positionSync(entity: Entity): EntityPositionSyncPacket {
+    val position = entity.position
+    return EntityPositionSyncPacket(
+        entity.entityId,
+        PositionPath.Linear(position),
+        position.yaw,
+        position.pitch,
+        position.yaw,
+        entity.isOnGround,
+    )
+}
 
 /** Mutable state belonging to one spawned vehicle, separate from its item definition. */
 internal class VehicleRuntime(
@@ -63,25 +76,16 @@ internal class VehicleRuntime(
                 // an unusually large collision shape needs multiple protocol bundles.
                 for (display in orderedDisplays) {
                     if (display.isRemoved || !display.isViewer(player)) continue
-                    val position = display.position
                     packets.add(
-                        EntityPositionSyncPacket(display.entityId, position, Vec.ZERO, position.yaw, position.pitch, display.isOnGround),
+                        positionSync(display),
                     )
                     // A riding shulker otherwise follows its carrier only on the client's next entity tick,
                     // which may run before or after the player's own; a player starting a tick inside one
                     // falls through it. Placing it in this bundle moves floor and player together.
                     for (shulker in display.passengers) {
                         if (shulker !is VehicleCollisionEntity || shulker.isRemoved || !shulker.isViewer(player)) continue
-                        val shulkerPosition = shulker.position
                         packets.add(
-                            EntityPositionSyncPacket(
-                                shulker.entityId,
-                                shulkerPosition,
-                                Vec.ZERO,
-                                shulkerPosition.yaw,
-                                shulkerPosition.pitch,
-                                shulker.isOnGround,
-                            ),
+                            positionSync(shulker),
                         )
                     }
                 }
@@ -128,17 +132,7 @@ internal class VehicleRuntime(
                 if (!display.isRemoved && display.isViewer(player)) {
                     updateDisplayInterpolation(display, player)
                     if (player !in players && display in pendingDisplayMovement) {
-                        val position = display.position
-                        player.sendPacket(
-                            EntityPositionSyncPacket(
-                                display.entityId,
-                                position,
-                                Vec.ZERO,
-                                position.yaw,
-                                position.pitch,
-                                display.isOnGround,
-                            ),
-                        )
+                        player.sendPacket(positionSync(display))
                     }
                 }
             }

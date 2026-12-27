@@ -1,5 +1,6 @@
 package net.aechronis.vanilla.managers
 
+import net.aechronis.server.io.SavedItems
 import net.aechronis.server.modules.ModuleScheduler
 import net.aechronis.utils.events.BlockLogAction
 import net.aechronis.utils.events.logPlayerBlockChange
@@ -45,6 +46,8 @@ object ItemFrames {
         val support: BlockVec,
         val face: BlockFace,
         val glowing: Boolean,
+        /** Item NBT that could not be read. It is saved back as it is, and the frame cannot be changed or broken. */
+        val unreadableItem: CompoundBinaryTag? = null,
     )
 
     private data class FrameKey(
@@ -120,7 +123,7 @@ object ItemFrames {
 
     private fun onInteract(event: PlayerEntityInteractEvent) {
         val frame = frames[event.target] ?: return
-        if (!hasAccess(event.player, frame.support, FrameAction.INTERACT)) return
+        if (frame.unreadableItem != null || !hasAccess(event.player, frame.support, FrameAction.INTERACT)) return
         val entity = event.target
         val meta = entity.entityMeta as? ItemFrameMeta ?: return
         val held = event.player.getItemInHand(event.hand)
@@ -138,6 +141,7 @@ object ItemFrames {
 
     private fun onAttack(event: EntityAttackEvent) {
         val frame = frames[event.target] ?: return
+        if (frame.unreadableItem != null) return
         val attacker = event.entity as? Player
         if (attacker != null && !hasAccess(attacker, frame.support, FrameAction.BREAK)) return
         removeFrame(event.target, attacker)
@@ -162,9 +166,12 @@ object ItemFrames {
     private fun onSupportBreak(event: PlayerBlockBreakEvent) {
         if (event.isCancelled) return
         val support = event.blockPosition
-        frames.entries
-            .filter { (entity, frame) -> frame.instance === event.instance && frame.support == support }
-            .forEach { (entity, _) -> removeFrame(entity, event.player) }
+        val anchored = frames.entries.filter { (_, frame) -> frame.instance === event.instance && frame.support == support }
+        if (anchored.any { (_, frame) -> frame.unreadableItem != null }) {
+            event.isCancelled = true
+            return
+        }
+        anchored.forEach { (entity, _) -> removeFrame(entity, event.player) }
     }
 
     private fun onChunkLoad(event: InstanceChunkLoadEvent) {
@@ -220,7 +227,8 @@ object ItemFrames {
                     .putString("face", value.face.name.lowercase())
                     .putBoolean("glowing", value.glowing)
                     .putByte("rotation", meta.rotation.ordinal.toByte())
-            if (!meta.item.isAir) record.put("item", meta.item.toItemNBT())
+            val item = value.unreadableItem ?: meta.item.takeUnless(ItemStack::isAir)?.toItemNBT()
+            if (item != null) record.put("item", item)
             records.add(record.build())
         }
         val updated = block.withNbt(block.nbtOrEmpty().put(FRAME_DATA, records.build()))
@@ -297,16 +305,19 @@ object ItemFrames {
                 val key = FrameKey(instance, support, face)
                 if (framesByAnchor.containsKey(key)) continue
                 val glowing = record.getBoolean("glowing", false)
+                val itemNbt = record.getCompound("item").takeUnless { it.isEmpty }
+                val item =
+                    runCatching { itemNbt?.let { SavedItems.decode(it) } ?: ItemStack.AIR }
+                        .onFailure { System.err.println("[ItemFrames] Could not read the item at $support, frame locked: ${it.message}") }
+                        .getOrNull()
                 val entity = createFrameEntity(glowing, face)
                 if (framesByAnchor.putIfAbsent(key, entity) != null) continue
                 entity.editEntityMeta(ItemFrameMeta::class.java) { meta ->
                     meta.rotation = Rotation.entries.getOrElse(record.getByte("rotation", 0).toInt()) { Rotation.NONE }
-                    record.getCompound("item")?.let { item ->
-                        meta.item = runCatching { ItemStack.fromItemNBT(item) }.getOrDefault(ItemStack.AIR)
-                    }
+                    meta.item = item ?: ItemStack.AIR
                 }
                 entity.setInstance(instance, framePosition(support, face))
-                frames[entity] = Frame(instance, support, face, glowing)
+                frames[entity] = Frame(instance, support, face, glowing, itemNbt.takeIf { item == null })
             }
         }
     }

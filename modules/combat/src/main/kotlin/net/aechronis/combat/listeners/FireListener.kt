@@ -18,7 +18,7 @@ object FireListener {
         if (event.hand != PlayerHand.MAIN) return
         val player = event.player
         val gun = Item.getFromItemStack(player.itemInMainHand) as? Gun ?: return
-        // The client swings its arm after a right click on a block; that is not a left click.
+        // Clients before 26.3 swing their arm after a right click on a block; that is not a left click.
         // Absorb exactly one swing per click so held automatic fire is not thinned out.
         val state = Combat.playerStates[player]
         if (state != null && System.currentTimeMillis() - state.lastBlockClickMs < RIGHT_CLICK_SWING_MS) {

@@ -1,5 +1,6 @@
 package net.aechronis.logger.utils
 
+import net.aechronis.server.io.SavedItems
 import net.kyori.adventure.nbt.BinaryTagIO
 import net.kyori.adventure.nbt.CompoundBinaryTag
 import net.minestom.server.MinecraftServer
@@ -22,7 +23,7 @@ object ItemCodec {
 
     fun encodeItem(item: ItemStack): ByteArray = encodeBlockNbt(item.toItemNBT(MinecraftServer.process()))!!
 
-    fun decodeItem(bytes: ByteArray): ItemStack = ItemStack.fromItemNBT(decodeBlockNbt(bytes)!!, MinecraftServer.process())
+    fun decodeItem(bytes: ByteArray): ItemStack = SavedItems.decode(decodeBlockNbt(bytes)!!)
 
     fun encodeInventory(items: List<ItemStack>): ByteArray {
         val builder = CompoundBinaryTag.builder().putInt("layout", 1).putInt("size", items.size)
@@ -35,7 +36,7 @@ object ItemCodec {
         val size = root.getInt("size")
         return (0 until size).map { index ->
             if (root.contains(index.toString())) {
-                ItemStack.fromItemNBT(root.getCompound(index.toString()), MinecraftServer.process())
+                SavedItems.decode(root.getCompound(index.toString()))
             } else {
                 ItemStack.AIR
             }

@@ -1,5 +1,6 @@
 package net.aechronis.vanilla.managers
 
+import net.aechronis.server.io.SavedItems
 import net.aechronis.server.modules.ModuleScheduler
 import net.aechronis.vanilla.Vanilla
 import net.kyori.adventure.key.Key
@@ -44,6 +45,9 @@ object ArmorStands {
     private class ArmorStand : Entity(EntityType.ARMOR_STAND) {
         private val equipment = EnumMap<EquipmentSlot, ItemStack>(EquipmentSlot::class.java)
 
+        /** Holds an item that could not be read, so the stand cannot be changed and its saved record stays as it is. */
+        var locked = false
+
         init {
             setHasPhysics(false)
             setNoGravity(true)
@@ -68,7 +72,7 @@ object ArmorStands {
         override fun despawn() {
             if (!stands.remove(this)) return
             println("[ArmorStands] Removed stand at ${position.x}, ${position.y}, ${position.z}")
-            updateSave(instance, position, null)
+            if (!locked) updateSave(instance, position, null)
         }
 
         override fun updateNewViewer(player: Player) {
@@ -148,7 +152,7 @@ object ArmorStands {
     private fun onInteract(event: PlayerEntityInteractEvent) {
         val stand = event.target as? ArmorStand ?: return
         val player = event.player
-        if (event.hand != PlayerHand.MAIN || player.gameMode != GameMode.CREATIVE) return
+        if (stand.locked || event.hand != PlayerHand.MAIN || player.gameMode != GameMode.CREATIVE) return
         if (!ItemFrames.hasAccess(player, BlockVec(stand.position), ItemFrames.FrameAction.INTERACT)) return
 
         val held = player.itemInMainHand
@@ -183,7 +187,7 @@ object ArmorStands {
     private fun onAttack(event: EntityAttackEvent) {
         val stand = event.target as? ArmorStand ?: return
         val player = event.entity as? Player ?: return
-        if (player.gameMode != GameMode.CREATIVE) return
+        if (stand.locked || player.gameMode != GameMode.CREATIVE) return
         val position = stand.position
         if (!ItemFrames.hasAccess(player, BlockVec(position), ItemFrames.FrameAction.BREAK)) return
         val instance = stand.instance ?: return
@@ -282,7 +286,10 @@ object ArmorStands {
             val stand = ArmorStand()
             EquipmentSlot.armors().forEach { slot ->
                 if (record.get(slot.nbtName()) == null) return@forEach
-                stand[slot] = runCatching { ItemStack.fromItemNBT(record.getCompound(slot.nbtName())) }.getOrDefault(ItemStack.AIR)
+                runCatching { stand[slot] = SavedItems.decode(record.getCompound(slot.nbtName())) }.onFailure { error ->
+                    stand.locked = true
+                    System.err.println("[ArmorStands] Could not read an item at $position, stand locked: ${error.message}")
+                }
             }
             stand.setInstance(chunk.instance, position)
             stands += stand

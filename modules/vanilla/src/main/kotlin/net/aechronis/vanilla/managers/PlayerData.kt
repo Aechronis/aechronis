@@ -4,6 +4,7 @@ import net.aechronis.vanilla.serdes.PlayerDataDeserializer
 import net.aechronis.vanilla.serdes.PlayerDataSerializer
 import net.aechronis.vanilla.serdes.PlayerDataSnapshot
 import net.kyori.adventure.nbt.BinaryTagIO
+import net.kyori.adventure.text.Component
 import net.minestom.server.MinecraftServer
 import net.minestom.server.entity.Player
 import net.minestom.server.event.Event
@@ -33,7 +34,10 @@ object PlayerData {
         node.addListener(PlayerSpawnEvent::class.java) { event ->
             Commands.allowEnderChest(event.player)
             if (!event.isFirstSpawn) return@addListener
-            loadAndTrackPlayer(event.player, path)
+            // The saved file stays untouched. Playing on with an untracked, empty inventory would lose everything gained.
+            if (!loadAndTrackPlayer(event.player, path)) {
+                event.player.kick(Component.text("Your saved data could not be loaded. Nothing was lost. Please contact staff."))
+            }
         }
 
         node.addListener(PlayerDisconnectEvent::class.java) { event ->

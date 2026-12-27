@@ -135,7 +135,8 @@ class Gun(
         val item = super.toItemStack().with(DataComponents.TOOL, GUN_MINING_TOOL)
         return item
             .withItemModel("$itemModel-equip")
-            .with(DataComponents.SWING_ANIMATION, GUN_SWING_ANIMATION)
+            .with(DataComponents.ATTACK_ANIMATION, GUN_SWING_ANIMATION)
+            .with(DataComponents.INTERACT_ANIMATION, GUN_SWING_ANIMATION)
             .with(DataComponents.USE_COOLDOWN, GUN_USE_COOLDOWN)
     }
 

@@ -10,6 +10,7 @@ import net.minestom.server.entity.LivingEntity
 import net.minestom.server.entity.Player
 import net.minestom.server.instance.Instance
 import net.minestom.server.instance.block.Block
+import net.minestom.server.instance.block.BlockTags
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -24,6 +25,8 @@ internal data class AiTerrainEdit(
     val kind: AiTerrainEditKind,
     val position: BlockVec,
 )
+
+internal fun Block.blocksMotion(): Boolean = BlockTags.BLOCKS_MOTION.contains(Block.staticRegistry(), this)
 
 internal fun attackProtectedBlocks(attack: Attack): Set<BlockVec> = buildSet {
     add(attack.flagBase)

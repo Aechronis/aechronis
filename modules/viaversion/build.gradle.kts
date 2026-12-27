@@ -12,3 +12,14 @@ dependencies {
     add("moduleImplementation", libs.guava)
     compileOnly(libs.slf4j.api)
 }
+
+dependencies {
+    testImplementation(kotlin("test"))
+    testImplementation(libs.minestom)
+    testImplementation(platform(libs.netty.bom))
+    testImplementation(libs.netty.handler)
+}
+
+tasks.test {
+    useJUnitPlatform()
+}

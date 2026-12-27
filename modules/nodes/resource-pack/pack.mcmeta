@@ -2,7 +2,7 @@
   "pack": {
     "pack_format": 97,
     "min_format": [75,0],
-    "max_format": [97,1],
+    "max_format": [104,0],
     "description": "§6§lAechronis\n§7Nodes"
   },
   "overlays": {
@@ -20,7 +20,12 @@
       {
         "directory": "overlay_26_3",
         "min_format": [97,1],
-        "max_format": [97,1]
+        "max_format": [104,0]
+      },
+      {
+        "directory": "overlay_26_4",
+        "min_format": [104,0],
+        "max_format": [104,0]
       }
     ]
   }

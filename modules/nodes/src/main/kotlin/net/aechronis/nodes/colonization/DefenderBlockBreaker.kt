@@ -114,7 +114,7 @@ internal class DefenderBlockBreaker(
 
         instance.sendGroupedPacket(
             WorldEventPacket(
-                WorldEvent.PARTICLES_DESTROY_BLOCK.id(),
+                WorldEvent.PARTICLES_AND_SOUND_DESTROY_BLOCK.id(),
                 current.position,
                 block.stateId(),
                 false,
@@ -163,8 +163,8 @@ internal fun aiBlockBreakDamagePerTick(
     if (hardness == -1F) return 0F
 
     val tool = item.get(DataComponents.TOOL)
-    val correctTool = !registry.requiresTool() || tool?.isCorrectForDrops(block) == true
-    val miningSpeed = if (correctTool) tool?.getSpeed(block) ?: 1F else 1F
+    val correctTool = !registry.requiresTool() || tool?.isCorrectForDrops(block, Block.staticRegistry()) == true
+    val miningSpeed = if (correctTool) tool?.getSpeed(block, Block.staticRegistry()) ?: 1F else 1F
     if (miningSpeed == 0F) return 0F
     if (hardness == 0F) return 1F
 

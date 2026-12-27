@@ -25,6 +25,7 @@ import com.sk89q.worldedit.world.block.BaseBlock
 import com.sk89q.worldedit.world.block.BlockState
 import com.sk89q.worldedit.world.block.BlockStateHolder
 import io.github.openminigameserver.worldedit.platform.MinestomBlockRegistry
+import net.aechronis.server.io.SavedItems
 import net.aechronis.server.tasks.ChunkUnloader
 import net.kyori.adventure.nbt.CompoundBinaryTag
 import net.kyori.adventure.text.serializer.gson.GsonComponentSerializer
@@ -45,7 +46,6 @@ import net.minestom.server.entity.metadata.water.WaterAnimalMeta
 import net.minestom.server.instance.Instance
 import net.minestom.server.instance.InstanceContainer
 import net.minestom.server.instance.block.Block
-import net.minestom.server.item.ItemStack
 import net.minestom.server.item.component.CustomData
 import java.lang.ref.WeakReference
 import java.util.concurrent.CompletableFuture
@@ -300,7 +300,8 @@ class MinestomWorld(
                 type == MinestomEntityType.ITEM -> {
                     val itemNbt = nbt?.get("Item") as? CompoundBinaryTag ?: return null
                     val item =
-                        runCatching { ItemStack.fromItemNBT(itemNbt, MinecraftServer.process()) }
+                        runCatching { SavedItems.decode(itemNbt) }
+                            .onFailure { System.err.println("[WorldEdit] Could not read an item entity: ${it.message}") }
                             .getOrNull() ?: return null
                     ItemEntity(item)
                 }

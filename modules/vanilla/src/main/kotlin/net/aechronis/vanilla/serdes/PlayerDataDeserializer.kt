@@ -1,5 +1,6 @@
 package net.aechronis.vanilla.serdes
 
+import net.aechronis.server.io.SavedItems
 import net.aechronis.utils.ItemTransport
 import net.aechronis.vanilla.managers.Commands
 import net.kyori.adventure.nbt.CompoundBinaryTag
@@ -11,10 +12,16 @@ import net.minestom.server.inventory.AbstractInventory
 import net.minestom.server.item.ItemStack
 
 object PlayerDataDeserializer {
+    /** Throws before changing [player] if any item cannot be read, so incomplete data is never applied. */
     fun deserialize(
         player: Player,
         data: CompoundBinaryTag,
     ) {
+        val inventory = decodeInventory(player.inventory, data.getList("Inventory"))
+        val enderChest = Commands.getEnderChest(player)
+        val enderItems = decodeInventory(enderChest, data.getList("EnderChest"))
+        val cursorItem = data.getCompound("CursorItem").takeUnless { it.isEmpty }?.let { SavedItems.decode(it) }
+
         player.health = data.getFloat("Health", 20f)
 
         player.food = data.getInt("Food", 20)
@@ -30,16 +37,9 @@ object PlayerDataDeserializer {
         val position = data.getCompound("Position")
         deserializePosition(player, position)
 
-        deserializeInventory(player.inventory, data.getList("Inventory"))
-        val cursorItem = data.getCompound("CursorItem")
-        if (cursorItem.keySet().isNotEmpty()) {
-            runCatching { ItemStack.fromItemNBT(cursorItem) }
-                .getOrNull()
-                ?.takeIf(ItemTransport::isSafeForTransport)
-                ?.let { player.inventory.cursorItem = it }
-        }
-
-        deserializeModuleState(player, data)
+        fill(player.inventory, inventory)
+        cursorItem?.takeIf(ItemTransport::isSafeForTransport)?.let { player.inventory.cursorItem = it }
+        fill(enderChest, enderItems)
     }
 
     /** Restores data owned by this module without changing the live Minestom player state. */
@@ -47,7 +47,8 @@ object PlayerDataDeserializer {
         player: Player,
         data: CompoundBinaryTag,
     ) {
-        deserializeInventory(Commands.getEnderChest(player), data.getList("EnderChest"))
+        val enderChest = Commands.getEnderChest(player)
+        fill(enderChest, decodeInventory(enderChest, data.getList("EnderChest")))
     }
 
     private fun deserializePosition(
@@ -67,11 +68,19 @@ object PlayerDataDeserializer {
         )
     }
 
-    private fun deserializeInventory(
+    private fun fill(
         target: AbstractInventory,
-        entries: ListBinaryTag,
+        items: Map<Int, ItemStack>,
     ) {
         target.clear()
+        items.forEach { (slot, item) -> target.setItemStack(slot, item) }
+    }
+
+    private fun decodeInventory(
+        target: AbstractInventory,
+        entries: ListBinaryTag,
+    ): Map<Int, ItemStack> {
+        val items = mutableMapOf<Int, ItemStack>()
         for (entry in entries) {
             if (entry !is CompoundBinaryTag) continue
 
@@ -80,15 +89,10 @@ object PlayerDataDeserializer {
                 continue
             }
 
-            val itemBuilder = CompoundBinaryTag.builder()
-            for (key in entry.keySet()) {
-                if (key != "Slot") {
-                    itemBuilder.put(key, entry.get(key)!!)
-                }
-            }
-            val item = runCatching { ItemStack.fromItemNBT(itemBuilder.build()) }.getOrNull() ?: continue
+            val item = SavedItems.decodeSlot(entry)
             if (!ItemTransport.isSafeForTransport(item)) continue
-            target.setItemStack(slot.toInt(), item)
+            items[slot.toInt()] = item
         }
+        return items
     }
 }

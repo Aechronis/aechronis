@@ -251,7 +251,15 @@ object MatchManager {
         player.inventory.cursorItem = net.minestom.server.item.ItemStack.AIR
         if (saved != null) {
             // Duel returns go to spawn, never the pre-match position in another instance.
-            PlayerDataDeserializer.deserialize(player, saved.remove("Position"))
+            try {
+                PlayerDataDeserializer.deserialize(player, saved.remove("Position"))
+            } catch (error: Exception) {
+                // Keep the snapshot: it is restored on a later join, once its items can be read.
+                System.err.println("[Duels] Could not restore ${player.username}: ${error.message}")
+                player.inventory.clear()
+                player.kick(Component.text("Your saved inventory could not be loaded. Nothing was lost. Please contact staff."))
+                return
+            }
             SnapshotStore.delete(player.uuid)
         } else {
             // Keep an unreadable file on disk for manual recovery.

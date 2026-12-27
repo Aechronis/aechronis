@@ -1,5 +1,6 @@
 package net.aechronis.vanilla.managers
 
+import net.aechronis.server.io.SavedItems
 import net.aechronis.server.modules.ModuleBlocks
 import net.aechronis.utils.events.BlockLogAction
 import net.aechronis.utils.events.logPlayerBlockChange
@@ -8,7 +9,10 @@ import net.kyori.adventure.key.Key
 import net.kyori.adventure.nbt.BinaryTagTypes
 import net.kyori.adventure.nbt.CompoundBinaryTag
 import net.kyori.adventure.nbt.ListBinaryTag
+import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.format.NamedTextColor
 import net.minestom.server.MinecraftServer
+import net.minestom.server.entity.Player
 import net.minestom.server.event.player.PlayerBlockBreakEvent
 import net.minestom.server.instance.block.Block
 import net.minestom.server.instance.block.BlockHandler
@@ -29,13 +33,29 @@ object Shelves {
 
     private fun onBreak(event: PlayerBlockBreakEvent) {
         if (event.isCancelled || !isShelf(event.block)) return
+        val stored = readItems(event.player, event.block)
+        if (stored == null) {
+            event.isCancelled = true
+            return
+        }
         val instance = event.instance
         val position = event.blockPosition
         val dropPosition = position.add(0.5, 0.5, 0.5).asPos()
-        items(event.block).filterNot(ItemStack::isAir).forEach { Items.spawn(instance, dropPosition, it) }
+        stored.filterNot(ItemStack::isAir).forEach { Items.spawn(instance, dropPosition, it) }
     }
 
     private fun isShelf(block: Block): Boolean = block.key().asString().endsWith("_shelf")
+
+    /** Null if a stored item cannot be read. The shelf must then be left as it is. */
+    private fun readItems(
+        player: Player,
+        block: Block,
+    ): MutableList<ItemStack>? =
+        runCatching { items(block) }
+            .onFailure { error ->
+                System.err.println("Failed to read a shelf used by ${player.username}: ${error.message}")
+                player.sendMessage(Component.text("This shelf holds an unreadable item. Please contact staff.", NamedTextColor.RED))
+            }.getOrNull()
 
     private fun items(block: Block): MutableList<ItemStack> {
         val result = MutableList(3) { ItemStack.AIR }
@@ -43,13 +63,7 @@ object Shelves {
             val compound = entry as? CompoundBinaryTag ?: continue
             val slot = compound.getByte("Slot", (-1).toByte()).toInt()
             if (slot !in result.indices) continue
-            val item =
-                runCatching {
-                    val builder = CompoundBinaryTag.builder()
-                    compound.keySet().filter { it != "Slot" }.forEach { key -> builder.put(key, compound.get(key)!!) }
-                    ItemStack.fromItemNBT(builder.build())
-                }.getOrNull() ?: continue
-            result[slot] = item
+            result[slot] = SavedItems.decodeSlot(compound)
         }
         return result
     }
@@ -83,7 +97,7 @@ object Shelves {
                 return false
             }
             val slot = slotAt(interaction.block, interaction.cursorPosition)
-            val stored = items(interaction.block)
+            val stored = readItems(interaction.player, interaction.block) ?: return false
             val held = interaction.player.itemInMainHand
             interaction.player.itemInMainHand = stored[slot]
             stored[slot] = held
@@ -130,10 +144,12 @@ object Shelves {
         val group = candidates.drop(start).take(3)
         if (group.isEmpty()) return
 
+        // Read every shelf before moving anything.
+        val shelves = group.map { readItems(interaction.player, interaction.instance.getBlock(it)) ?: return }
         val hotbarStart = 9 - group.size * 3
         group.forEachIndexed { shelfIndex, position ->
             val block = interaction.instance.getBlock(position)
-            val stored = items(block)
+            val stored = shelves[shelfIndex]
             repeat(3) { slot ->
                 val hotbarSlot = hotbarStart + shelfIndex * 3 + slot
                 val playerItem = interaction.player.inventory.getItemStack(hotbarSlot)
