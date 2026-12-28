@@ -10,10 +10,11 @@ import net.aechronis.killshop.ShopConfig
 import net.aechronis.killshop.objects.ShopItem
 import net.aechronis.server.constants.Armor
 import net.aechronis.server.items.bandage
+import net.aechronis.server.items.forgetBandageLock
 import net.aechronis.server.items.interruptBandage
-import net.aechronis.server.items.lockBandageWhileRiding
+import net.aechronis.server.items.lockBandage
 import net.aechronis.server.items.onBandageUsed
-import net.aechronis.server.items.refuseMountedBandage
+import net.aechronis.server.items.refuseBandage
 import net.aechronis.server.items.showBandageProgress
 import net.aechronis.server.modules.AechronisModule
 import net.aechronis.server.modules.ModuleContext
@@ -103,10 +104,11 @@ class BloodAndIronModule : AechronisModule {
             unequipOffHandLance(it.player)
             chargeLance(it.player)
             applySpeedEffects(it.player)
-            lockBandageWhileRiding(it.player)
+            lockBandage(it.player)
             showBandageProgress(it.player)
         }
-        events.addListener(PlayerBeginItemUseEvent::class.java, ::refuseMountedBandage)
+        events.addListener(PlayerBeginItemUseEvent::class.java, ::refuseBandage)
+        events.addListener(PlayerSpawnEvent::class.java, ::forgetBandageLock)
         events.addListener(PlayerFinishItemUseEvent::class.java, ::onBandageUsed)
         events.addListener(EntityDamageEvent::class.java, ::onPikeHit)
         events.addListener(EntityDamageEvent::class.java, ::onPernachHit)
