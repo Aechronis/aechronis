@@ -111,7 +111,7 @@ class DiscordModule : AechronisModule {
                 null
             }
         if (rankRoles == null) println("[Discord] Rank roles disabled: set DISCORD_GUILD_ID and DISCORD_RANK_ROLES=group=roleId,...")
-        val nations = NationApplications.Settings.fromEnvironment(adminRole, webUrl)
+        val nations = NationApplications.Settings.fromEnvironment(webUrl)
         scope.launch {
             DiscordBot.run(
                 token,

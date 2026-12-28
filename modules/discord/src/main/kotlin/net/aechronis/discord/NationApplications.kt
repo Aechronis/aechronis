@@ -14,7 +14,9 @@ import dev.kord.core.behavior.edit
 import dev.kord.core.behavior.interaction.modal
 import dev.kord.core.behavior.interaction.respondEphemeral
 import dev.kord.core.behavior.interaction.response.DeferredEphemeralMessageInteractionResponseBehavior
+import dev.kord.core.behavior.interaction.response.DeferredMessageInteractionResponseBehavior
 import dev.kord.core.behavior.interaction.response.createEphemeralFollowup
+import dev.kord.core.behavior.interaction.response.createPublicFollowup
 import dev.kord.core.behavior.interaction.response.edit
 import dev.kord.core.behavior.interaction.response.respond
 import dev.kord.core.behavior.interaction.suggestString
@@ -81,7 +83,8 @@ internal class NationApplications(
         val reviewChannel: Snowflake,
         val staffRole: Snowflake,
         val leaderRole: Snowflake,
-        val adminRole: Snowflake?,
+        /** Admin commands work only here, for whoever can post; may be in a separate staff server. */
+        val adminChannel: Snowflake?,
         val nodes: Path,
         /** Address of the town planner page; null turns town plans off. */
         val plannerPage: String?,
@@ -90,10 +93,7 @@ internal class NationApplications(
     ) {
         companion object {
             /** Null, after printing why, unless every setting is there. */
-            fun fromEnvironment(
-                adminRole: Snowflake?,
-                webUrl: String?,
-            ): Settings? {
+            fun fromEnvironment(webUrl: String?): Settings? {
                 fun id(name: String) =
                     System
                         .getenv(name)
@@ -117,6 +117,8 @@ internal class NationApplications(
                     println("[Discord] Nation applications disabled: set ${missing.joinToString()}")
                     return null
                 }
+                val adminChannel = id("DISCORD_ADMIN_CHANNEL_ID")
+                if (adminChannel == null) println("[Discord] Nation admin commands disabled: set DISCORD_ADMIN_CHANNEL_ID")
                 if (webUrl == null) println("[Discord] Town plans disabled: set DISCORD_PASTE_WEB_URL")
                 // The page and its data must share one address, or browsers block the requests.
                 val page = webUrl?.let { URI(it).resolve("/planner.html").toString() }
@@ -125,7 +127,7 @@ internal class NationApplications(
                     ids[1]!!,
                     ids[2]!!,
                     ids[3]!!,
-                    adminRole,
+                    adminChannel,
                     Path.of(nodes),
                     page,
                     id("DISCORD_LEADER_CHANGE_CHANNEL_ID"),
@@ -179,9 +181,12 @@ internal class NationApplications(
             )
         }
     private lateinit var guild: Snowflake
+
+    /** The server holding the admin channel; [guild] when there is none. */
+    private lateinit var adminGuild: Snowflake
     private val requests = InteractionRequests()
 
-    /** Text of forms that had a problem, by ticket and user. ponytail: lost on restart, save it if players complain. */
+    /** Text of forms that had a problem or wait for agreement to the terms, by ticket and user. ponytail: lost on restart, save it if players complain. */
     private val drafts = ConcurrentHashMap<Pair<Snowflake, Snowflake>, Form>()
     private val confirmations = ConcurrentHashMap<String, Confirmation>()
     private val posting = Mutex()
@@ -197,6 +202,15 @@ internal class NationApplications(
         val category = kord.rest.channel.getChannel(settings.category)
         check(category.type == ChannelType.GuildCategory) { "DISCORD_APPLICATION_CATEGORY_ID is not a category" }
         guild = checkNotNull(category.guildId.value)
+        adminGuild =
+            settings.adminChannel?.let {
+                runCatching {
+                    kord.rest.channel
+                        .getChannel(it)
+                        .guildId.value
+                }.getOrNull()
+                    ?: null.also { System.err.println("[Discord] DISCORD_ADMIN_CHANNEL_ID not found; is the bot in that server?") }
+            } ?: guild
         SeasonFiles
             .read(settings.nodes)
             .onSuccess {
@@ -235,6 +249,7 @@ internal class NationApplications(
     }
 
     private suspend fun registerCommands() {
+        val oneServer = adminGuild == guild
         kord.createGuildChatInputCommand(guild, "nationapps", "Staff: nation applications") {
             subCommand("open", "Start posting the application message in new tickets")
             subCommand("close", "Stop new applications; pending ones can still be decided")
@@ -248,13 +263,18 @@ internal class NationApplications(
                 }
             }
             subCommand("reload", "Read the new season's nation files again")
-            subCommand("newseason", "Admins: clear all applications, nation leaders and town plans")
+            if (oneServer) subCommand("newseason", NEW_SEASON)
         }
-        kord.createGuildChatInputCommand(guild, "leaderlaunch", "Staff: early access for approved town leaders and helpers") {
+        if (!oneServer) {
+            kord.createGuildChatInputCommand(adminGuild, "nationapps", "Admins: nation applications") {
+                subCommand("newseason", NEW_SEASON)
+            }
+        }
+        kord.createGuildChatInputCommand(adminGuild, "leaderlaunch", "Admins: early access for approved town leaders and helpers") {
             subCommand("list", "Show which nations have approved, waiting or missing town plans")
-            subCommand("createtowns", "Admins: create the approved towns now, without opening leader launch")
-            subCommand("open", "Admins: create the approved towns, let their players in and close the planner")
-            subCommand("end", "Admins: turn the whitelist off so everyone can join")
+            subCommand("createtowns", "Create the approved towns now, without opening leader launch")
+            subCommand("open", "Create the approved towns, let their players in and close the planner")
+            subCommand("end", "Turn the whitelist off so everyone can join")
         }
         kord.createGuildChatInputCommand(guild, "nationticketset", "Staff: tie this ticket to a nation and its leader") {
             string("nation", "Nation this ticket belongs to") {
@@ -267,7 +287,10 @@ internal class NationApplications(
 
     // Permissions
 
-    private fun ours(interaction: Interaction) = interaction.data.guildId.value == guild && requests.claim(interaction.id.toString())
+    private fun ours(interaction: Interaction): Boolean {
+        val server = interaction.data.guildId.value
+        return (server == guild || server == adminGuild) && requests.claim(interaction.id.toString())
+    }
 
     private fun has(
         interaction: Interaction,
@@ -278,7 +301,7 @@ internal class NationApplications(
             ?.roles
             .orEmpty()
 
-    private fun isAdmin(interaction: Interaction) = has(interaction, settings.adminRole)
+    private fun isAdmin(interaction: Interaction) = interaction.channelId == settings.adminChannel
 
     fun isStaff(interaction: Interaction) = isAdmin(interaction) || has(interaction, settings.staffRole)
 
@@ -609,6 +632,7 @@ internal class NationApplications(
         when {
             id.startsWith(TownPlans.PREFIX) -> plans?.onButton(interaction)
             id == FORM -> openForm(interaction)
+            id == AGREE -> agree(interaction)
             id == FREE_LIST -> {
                 val (heading, names) = freeNations()
                 interaction.respondEphemeral {
@@ -761,11 +785,11 @@ internal class NationApplications(
         val user = interaction.user.id
         if (interaction.modalId == FORM) {
             submit(
-                response,
                 interaction.channelId,
                 user,
                 Form(input("ign"), input("links"), input("picks"), input("rally"), input("notes")),
-            )
+                agreed = false,
+            ) { response.respond(it) }
             return
         }
         val parts = interaction.modalId.split(':')
@@ -789,15 +813,42 @@ internal class NationApplications(
         sync()
     }
 
+    /** Sends the answers the terms were shown for, and replaces the terms with the result. */
+    private suspend fun agree(interaction: ButtonInteraction) {
+        val response = interaction.deferEphemeralMessageUpdate()
+        val ticket = interaction.channelId
+        val user = interaction.user.id
+        val reply: suspend (MessageBuilder.() -> Unit) -> Unit = { message ->
+            response.edit {
+                content = ""
+                embeds = mutableListOf()
+                components = mutableListOf()
+                message()
+            }
+        }
+        // Removing it is what makes a double click harmless.
+        val form = drafts.remove(ticket to user)
+        if (form == null) {
+            reply {
+                content = "These answers were already sent or are no longer saved. Open the form again to send new ones."
+                actionRow { formButton("Open form") }
+            }
+            return
+        }
+        submit(ticket, user, form, agreed = true, reply)
+    }
+
+    /** Checks the answers, then shows the terms, or sends the application if the applicant [agreed] to them. */
     private suspend fun submit(
-        response: DeferredEphemeralMessageInteractionResponseBehavior,
         ticket: Snowflake,
         user: Snowflake,
         form: Form,
+        agreed: Boolean,
+        reply: suspend (MessageBuilder.() -> Unit) -> Unit,
     ) {
         // No Fix answers button here, because other answers wouldn't help.
         store.refusal(ticket, user)?.let {
-            response.respond { content = it }
+            reply { content = it }
             return
         }
         val key = ticket to user
@@ -818,18 +869,33 @@ internal class NationApplications(
         val available = nations.filterValues { it > 0 }.keys
         val (picks, wrongPicks) = parsePicks(form.picks, available, store.taken)
         problems += if (available.isEmpty()) listOf("The nation list isn’t ready yet. Please try again later.") else wrongPicks
+        if (problems.isEmpty() && !agreed) {
+            reply {
+                content = "**Your application isn’t sent yet.** Read the terms, then press **I agree, send application**."
+                embed {
+                    title = "Nation Leader – Terms of Service"
+                    description = TERMS
+                    color = BLUE
+                }
+                actionRow {
+                    interactionButton(ButtonStyle.Success, AGREE) { label = "I agree, send application" }
+                    interactionButton(ButtonStyle.Secondary, FORM) { label = "Change answers" }
+                }
+            }
+            return
+        }
         if (problems.isEmpty()) {
             val request = NationRequest(account!!.uuid.toString(), account.name, links, picks, form.notes, form.rally)
             val failure = attempt { store.submit(ticket, user, request).joinToString("\n") }
             if (failure.isEmpty()) {
                 drafts.remove(key)
-                response.respond { content = "Your application was sent." }
+                reply { content = "Your application was sent." }
                 sync()
                 return
             }
             problems += failure.lines()
         }
-        response.respond {
+        reply {
             embed {
                 title = "Your application wasn’t sent yet"
                 color = RED
@@ -867,13 +933,15 @@ internal class NationApplications(
     // Commands
 
     private suspend fun onCommand(interaction: ChatInputCommandInteraction) {
-        val response = interaction.deferEphemeralResponse()
         val command = interaction.command
         val name = (command as? SubCommand)?.name ?: command.rootName
         val ticket = interaction.channelId
         val staff = interaction.user.id
         val launch = command.rootName == "leaderlaunch"
-        val adminOnly = if (launch) name != "list" else name == "newseason"
+        val adminOnly = launch || name == "newseason"
+        // Admin replies stay in the channel, so everyone there sees what was done.
+        val public = adminOnly && isAdmin(interaction)
+        val response = if (public) interaction.deferPublicResponse() else interaction.deferEphemeralResponse()
         if (!(if (adminOnly) isAdmin(interaction) else isStaff(interaction))) {
             response.respond { content = NationStore.NOT_ALLOWED }
             return
@@ -896,7 +964,7 @@ internal class NationApplications(
             launch && name == "open" -> ask(response, plans!!.openQuestion(), adminOnly = true) { plans.openLaunch() }
             launch && name == "end" ->
                 ask(response, "**End leader launch and let everyone join?**", adminOnly = true) { plans!!.endLaunch() }
-            name == "free" -> askFree(response, typed)
+            name == "free" -> askFree(response as DeferredEphemeralMessageInteractionResponseBehavior, typed)
             name == "newseason" ->
                 ask(
                     response,
@@ -906,7 +974,11 @@ internal class NationApplications(
                 ) { newSeason() }
             name == "nationticketset" -> {
                 val leader = command.members["leader"]?.id ?: command.users["leader"]?.id
-                if (leader != null) askTicketSet(response, typed, leader, ticket, staff)
+                if (leader !=
+                    null
+                ) {
+                    askTicketSet(response as DeferredEphemeralMessageInteractionResponseBehavior, typed, leader, ticket, staff)
+                }
             }
             else -> {
                 var lines = emptyList<String>()
@@ -932,9 +1004,16 @@ internal class NationApplications(
                         embed { description = pages.first() }
                     }
                 pages.drop(1).forEach { page ->
-                    first.createEphemeralFollowup {
-                        allowedMentions { }
-                        embed { description = page }
+                    if (public) {
+                        first.createPublicFollowup {
+                            allowedMentions { }
+                            embed { description = page }
+                        }
+                    } else {
+                        first.createEphemeralFollowup {
+                            allowedMentions { }
+                            embed { description = page }
+                        }
                     }
                 }
             }
@@ -1175,7 +1254,7 @@ internal class NationApplications(
     }
 
     private suspend fun ask(
-        response: DeferredEphemeralMessageInteractionResponseBehavior,
+        response: DeferredMessageInteractionResponseBehavior,
         question: String,
         adminOnly: Boolean = false,
         action: suspend () -> String,
@@ -1227,8 +1306,10 @@ internal class NationApplications(
 
     companion object {
         private const val TEXT_CHANNEL = "0"
+        private const val NEW_SEASON = "Admins: clear all applications, nation leaders and town plans"
         private const val PREFIX = "nation-"
         private const val FORM = "nation-form"
+        private const val AGREE = "nation-agree"
         private const val FREE_LIST = "nation-free"
         private const val ACCEPT = "nation-accept:"
         private const val OTHER = "nation-other:"
@@ -1236,6 +1317,12 @@ internal class NationApplications(
         private const val CONFIRM = "nation-confirm:"
         private const val CANCEL = "nation-cancel:"
         private const val ROLE_BY_HAND = "⚠ I couldn’t give the nation leader role. Add it by hand."
+        private const val TERMS =
+            "By submitting this application, I acknowledge that I have read, understood, and agree to abide by all " +
+                "[Aechronis server rules](https://aechronis.net/rules). As a Nation Leader, I accept the " +
+                "responsibility of upholding these rules and ensuring that my nation operates within them.\n\n" +
+                "I understand that failure to comply with server rules may result in disciplinary action, up to and " +
+                "including removal from leadership, a nation-wide ban, or a permanent blacklist from Aechronis."
         private val COMMANDS = setOf("nationapps", "nationticketset", "leaderlaunch")
         private val MARKDOWN = Regex("[\\\\*_~`|\\[\\]()#>]")
         val BLUE = Color(0x5865F2)
