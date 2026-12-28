@@ -31,6 +31,7 @@ import net.aechronis.server.weapons.onSpearHit
 import net.aechronis.server.weapons.roundShieldNodes
 import net.aechronis.server.weapons.unequipOffHandLance
 import net.aechronis.server.weapons.weapons
+import net.kyori.adventure.resource.ResourcePackInfo
 import net.minestom.server.MinecraftServer
 import net.minestom.server.entity.attribute.Attribute
 import net.minestom.server.event.EventNode
@@ -41,12 +42,21 @@ import net.minestom.server.event.player.PlayerSpawnEvent
 import net.minestom.server.event.player.PlayerTickEvent
 import net.minestom.server.item.ItemStack
 import net.minestom.server.item.Material
+import java.net.URI
 
 private const val MAX_HEALTH = 40.0
 
 /** Blood and Iron items and resource pack. */
 class BloodAndIronModule : AechronisModule {
     override val id = "blood-and-iron"
+    override val externalResourcePacks =
+        listOf(
+            ResourcePackInfo
+                .resourcePackInfo()
+                .uri(URI("https://cdn.modrinth.com/data/hJAzl1Bs/versions/lk2oxwrP/Excalibur_V26.3_01.zip"))
+                .hash("97348d602be6def05fdfa9eee339ac64be5badd6")
+                .build(),
+        )
     override val dependencies = setOf("combat", "horses", "killshop")
 
     // Ahead of combat's listeners, so a hit the pike refuses has no side effects.
