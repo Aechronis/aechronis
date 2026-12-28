@@ -34,6 +34,7 @@ import net.aechronis.vanilla.managers.Saplings
 import net.aechronis.vanilla.managers.Shelves
 import net.aechronis.vanilla.managers.Signs
 import net.aechronis.vanilla.managers.Storage
+import net.aechronis.vanilla.managers.SugarCane
 import net.minestom.server.MinecraftServer
 import net.minestom.server.event.EventNode
 import java.nio.file.Path
@@ -75,6 +76,7 @@ object Vanilla {
         if (config.armorStandsEnabled) measure("Armor Stands") { ArmorStands.init() }
         if (config.recipesEnabled) measure("Recipes") { Recipes.init() }
         if (config.cropsEnabled) measure("Crops") { Crops.init() }
+        if (config.cropsEnabled) measure("Sugar Cane") { SugarCane.init() }
         if (config.saplingsEnabled) measure("Saplings") { Saplings.init() }
         if (config.foodEnabled) measure("Food") { Food.init() }
         if (config.itemsEnabled) measure("Items") { Items.init() }
