@@ -6,6 +6,7 @@ import net.aechronis.server.commands.SetSpawnCommand
 import net.aechronis.server.dev.DevModuleWatcher
 import net.aechronis.server.events.SpawnPointChangedEvent
 import net.aechronis.server.io.TempFiles
+import net.aechronis.server.listeners.DuplicateLogin
 import net.aechronis.server.listeners.ResourcePackListener
 import net.aechronis.server.modules.ModuleCommand
 import net.aechronis.server.modules.ModuleContext
@@ -247,6 +248,8 @@ private fun startMinecraftServer(
         saveCoreWorld = WorldSaver::saveWorldAndWait,
         closeModules = moduleManager::close,
     )
+
+    DuplicateLogin.install(MinecraftServer.getGlobalEventHandler())
 
     // This core-owned gate spans the gaps where one complete module generation is being replaced
     // by another. It must be installed before the module baseline is captured during initialize.
