@@ -11,11 +11,15 @@ import net.aechronis.server.modules.ModuleEvents
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
 import net.minestom.server.MinecraftServer
+import net.minestom.server.coordinate.BlockVec
 import net.minestom.server.coordinate.Point
+import net.minestom.server.entity.EntityType
 import net.minestom.server.entity.Player
 import net.minestom.server.entity.PlayerHand
 import net.minestom.server.event.EventListener
 import net.minestom.server.event.EventNode
+import net.minestom.server.event.entity.EntityDespawnEvent
+import net.minestom.server.event.entity.EntitySpawnEvent
 import net.minestom.server.event.player.PlayerBlockBreakEvent
 import net.minestom.server.event.player.PlayerBlockInteractEvent
 import net.minestom.server.event.player.PlayerBlockPlaceEvent
@@ -25,6 +29,8 @@ import net.minestom.server.instance.block.BlockFace
 import net.minestom.server.instance.block.BlockTags
 import net.minestom.server.item.ItemStack
 import net.minestom.server.registry.TagKey
+import net.minestom.server.tag.Tag
+import java.util.concurrent.ConcurrentHashMap
 
 /** Player block breaks, places and clicks into the v2 store, plus the inspector's clicks. Main world only. */
 object BlockCapture {
@@ -141,18 +147,42 @@ object BlockCapture {
         // Kept by reference: the writer reads its origin mark off the tick thread.
         val hand = event.player.getItemInHand(event.hand)
         recordNextTick(event.player, event.instance, pos, BlockAction.PLACE, hand)
-        otherHalf(event.block, pos)?.let { half -> recordNextTick(event.player, event.instance, half, BlockAction.PLACE, hand) }
+        // No block updates: this is the event for where the rule puts it, which the one for the clicked spot follows.
+        if (event.block.compare(Block.SCAFFOLDING) && !event.shouldDoBlockUpdates()) {
+            val column = pos.blockX to pos.blockZ
+            val placed = Scaffolding(event.player, pos, event.instance.getBlock(pos), hand)
+            mayFall[column] = placed
+            event.instance.scheduleNextTick { mayFall.remove(column, placed) }
+        }
     }
 
-    private fun otherHalf(
-        block: Block,
-        pos: Point,
-    ): Point? =
-        when (block.getProperty("half")) {
-            "lower" -> pos.add(0.0, 1.0, 0.0)
-            "upper" -> pos.sub(0.0, 1.0, 0.0)
-            else -> null
-        }
+    private class Scaffolding(
+        val player: Player,
+        val pos: BlockVec,
+        val old: Block,
+        val hand: ItemStack,
+    )
+
+    /** Scaffolding placed this tick, by its x and z. */
+    private val mayFall = ConcurrentHashMap<Pair<Int, Int>, Scaffolding>()
+    private val SCAFFOLDING_TAG = Tag.Transient<Scaffolding>("logger:scaffolding")
+
+    /** Scaffolding past its reach falls right after its place event, and lands too late for the next tick. */
+    private fun onFall(event: EntitySpawnEvent) {
+        if (event.entity.entityType != EntityType.FALLING_BLOCK) return
+        val at = event.entity.position
+        event.entity.setTag(SCAFFOLDING_TAG, mayFall.remove(at.blockX() to at.blockZ()) ?: return)
+    }
+
+    private fun onLand(event: EntityDespawnEvent) {
+        val placed = event.entity.getTag(SCAFFOLDING_TAG) ?: return
+        val pos = event.entity.position.asBlockVec()
+        val new = event.instance.getBlock(pos)
+        if (!new.compare(Block.SCAFFOLDING)) return
+        // A second one dropped before the first landed comes to rest on top of it, in the air.
+        val old = if (pos == placed.pos) placed.old else Block.AIR
+        record(placed.player, pos, old, new, BlockAction.PLACE, hand = placed.hand)
+    }
 
     /** Logs what [pos] became by the next tick, when it changed, stamped with the event's time to keep the order. */
     private fun recordNextTick(
@@ -232,6 +262,8 @@ object BlockCapture {
         )
         capture.addListener(PlayerBlockPlaceEvent::class.java, ::onPlace)
         capture.addListener(PlayerBlockInteractEvent::class.java, ::onClick)
+        capture.addListener(EntitySpawnEvent::class.java, ::onFall)
+        capture.addListener(EntityDespawnEvent::class.java, ::onLand)
         ModuleEvents.addChild(MinecraftServer.getGlobalEventHandler(), capture)
         captureNode = capture
     }

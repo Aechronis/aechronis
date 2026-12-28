@@ -15,7 +15,6 @@ import net.minestom.server.coordinate.Point
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.entity.GameMode
 import net.minestom.server.entity.Player
-import net.minestom.server.event.player.PlayerBlockPlaceEvent
 import net.minestom.server.event.player.PlayerDisconnectEvent
 import net.minestom.server.event.player.PlayerEditSignEvent
 import net.minestom.server.instance.Instance
@@ -68,31 +67,12 @@ object Signs {
             ModuleBlocks.registerHandler(block.key()) { SignHandler(block.defaultState()) }
             ModuleBlocks.registerPlacementRule(SignPlacementRule(block.defaultState()))
         }
-        Vanilla.eventNode.addListener(PlayerBlockPlaceEvent::class.java, ::validatePlacement)
         Vanilla.eventNode.addListener(PlayerEditSignEvent::class.java, ::onEdit)
         Vanilla.eventNode.addListener(PlayerDisconnectEvent::class.java) { sessions.remove(it.player) }
     }
 
     fun shutdown() {
         sessions.clear()
-    }
-
-    /**
-     * Minestom consumes a block item after a placement rule returns null. Reject impossible sign
-     * placements before that happens, just as vanilla's BlockItem#place does.
-     */
-    private fun validatePlacement(event: PlayerBlockPlaceEvent) {
-        if (!isSign(event.block)) return
-        val placed =
-            resolve(
-                instance = event.instance,
-                type = event.block,
-                position = event.blockPosition,
-                clickedFace = event.blockFace,
-                playerPosition = event.player.position,
-                sneaking = event.player.isSneaking,
-            )
-        if (placed == null) event.isCancelled = true
     }
 
     private fun onEdit(event: PlayerEditSignEvent) {

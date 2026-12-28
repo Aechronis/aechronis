@@ -2,17 +2,23 @@ package net.aechronis.vanilla.listeners
 
 import net.aechronis.server.modules.ModuleEvents
 import net.minestom.server.MinecraftServer
+import net.minestom.server.coordinate.BlockVec
 import net.minestom.server.coordinate.Point
 import net.minestom.server.coordinate.Vec
 import net.minestom.server.entity.GameMode
 import net.minestom.server.entity.Player
+import net.minestom.server.event.EventDispatcher
 import net.minestom.server.event.EventListener
 import net.minestom.server.event.EventNode
 import net.minestom.server.event.player.PlayerBlockPlaceEvent
 import net.minestom.server.event.player.PlayerDisconnectEvent
 import net.minestom.server.event.player.PlayerMoveEvent
 import net.minestom.server.instance.Instance
+import net.minestom.server.instance.InstanceContainer
+import net.minestom.server.instance.SharedInstance
 import net.minestom.server.instance.block.Block
+import net.minestom.server.instance.block.rule.BlockPlacementRule.PlacementState
+import org.everbuild.blocksandstuff.common.utils.getNearestHorizontalLookingDirection
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -22,6 +28,9 @@ import java.util.concurrent.ConcurrentHashMap
  * The client shows the block the moment it clicks and only removes it when the server's rollback arrives
  * a round trip later, so it can collide with it for a moment and pillar up or bridge across.
  * For a short while after a refused placement, any move onto that spot is sent back.
+ *
+ * It also cancels placements the block's own placement rule refuses, and sends a place event for every block
+ * that rule puts away from the clicked spot, see [tryRule].
  */
 object GhostBlockListener {
     private const val GUARD_MILLIS = 1_000L
@@ -62,8 +71,118 @@ object GhostBlockListener {
             .addListener(PlayerDisconnectEvent::class.java) { ghosts.remove(it.player.uuid) }
 
     private fun onPlace(event: PlayerBlockPlaceEvent) {
-        if (!event.isCancelled) return
+        if (!event.isCancelled) {
+            val outcome = tryRule(event) ?: return
+            if (outcome.placed != null && outcome.elsewhere.all { (pos, block) -> mayPlace(event, pos, block) }) return
+            event.isCancelled = true
+            // Nothing was going to change here, and the refused event for the real spot has already recorded that one.
+            if (outcome.placed == event.instance.getBlock(event.blockPosition)) return
+        }
         record(event.player, event.blockPosition, event.block)
+    }
+
+    /** What the placement rule decides: the block for the clicked spot, null when it refuses, and what it puts [elsewhere]. */
+    private class Outcome(
+        val placed: Block?,
+        val elsewhere: Map<BlockVec, Block>,
+    )
+
+    /**
+     * Asks the placement rule what it would do, without touching the world. Null when Minestom runs no rule.
+     *
+     * Minestom only asks the rule after this event. When the rule has no valid state for the spot (a sapling on
+     * stone, a door under a ceiling) it then writes air, updates the neighbours and takes the item anyway. The rule
+     * may also place blocks away from the clicked spot, which no listener would see: scaffolding at the end of its
+     * chain, the head of a bed, the top of a door.
+     */
+    private fun tryRule(event: PlayerBlockPlaceEvent): Outcome? {
+        // Minestom skips the rule for these, and so do the events [mayPlace] sends.
+        if (!event.shouldDoBlockUpdates()) return null
+        val player = event.player
+        val item = player.getItemInHand(event.hand)
+        // Buckets borrow this event to ask for permission; no rule runs for them.
+        if (item.material().block() == null) return null
+        val rule = MinecraftServer.getBlockManager().getBlockPlacementRule(event.block) ?: return null
+        val world = event.instance as? InstanceContainer ?: return null
+        val view = TrialView(world)
+        val state =
+            PlacementState(
+                view,
+                event.block,
+                event.blockFace,
+                event.blockPosition,
+                event.cursorPosition,
+                player.position,
+                item,
+                player.isSneaking,
+            )
+        val placed =
+            try {
+                rule.blockPlace(state)
+            } catch (_: Exception) {
+                // A rule that fails here has not refused the spot, so leave it to the real placement.
+                if (!event.block.compare(Block.SCAFFOLDING)) return null
+                // Scaffolding past its reach spawns a falling block, and an unregistered instance throws on that.
+                view.writes[scaffoldingLanding(world, state)] = Block.SCAFFOLDING
+                world.getBlock(event.blockPosition)
+            }
+        // A write over the same block only reshapes it, such as a rail bending towards the new one.
+        val elsewhere = view.writes.filter { (pos, block) -> pos != event.blockPosition && !world.getBlock(pos).compare(block) }
+        return Outcome(placed, elsewhere)
+    }
+
+    /** Where scaffolding that falls off the end of its chain comes to rest. */
+    private fun scaffoldingLanding(
+        world: Instance,
+        state: PlacementState,
+    ): BlockVec {
+        val along = state.getNearestHorizontalLookingDirection().opposite().vec()
+        var pos = state.placePosition().sub(0.0, 1.0, 0.0)
+        do pos = pos.add(along) while (world.getBlock(pos).compare(Block.SCAFFOLDING))
+        while (pos.blockY() > world.cachedDimensionType.minY()) {
+            val below = pos.sub(0.0, 1.0, 0.0)
+            val height =
+                world
+                    .getBlock(below)
+                    .collisionShape()
+                    .relativeEnd()
+                    .y()
+            if (height >= 1) break
+            pos = below
+            // It replaces a block lower than a full one, such as a slab.
+            if (height > 0) break
+        }
+        return pos.asBlockVec()
+    }
+
+    /** Sends the place event for a block the rule puts at [pos], so claims, guard zones and the logger see it there. */
+    private fun mayPlace(
+        event: PlayerBlockPlaceEvent,
+        pos: BlockVec,
+        block: Block,
+    ): Boolean {
+        val placement = PlayerBlockPlaceEvent(event.player, event.instance, block, event.blockFace, pos, event.cursorPosition, event.hand)
+        placement.consumeBlock(false)
+        placement.setDoBlockUpdates(false)
+        EventDispatcher.call(placement)
+        return !placement.isCancelled
+    }
+
+    /** Collects what a rule places while it decides, instead of placing it. */
+    private class TrialView(
+        world: InstanceContainer,
+    ) : SharedInstance(UUID.randomUUID(), world) {
+        val writes = LinkedHashMap<BlockVec, Block>()
+
+        override fun setBlock(
+            x: Int,
+            y: Int,
+            z: Int,
+            block: Block,
+            doBlockUpdates: Boolean,
+        ) {
+            writes[BlockVec(x, y, z)] = block
+        }
     }
 
     /**
