@@ -39,7 +39,8 @@ private val barFont = Key.key("aechronis", "bandage")
 /** A new bar waits this long, so an ending stays visible while right click is held. */
 private const val BAR_DELAY_TICKS = 8L
 
-private val wrap = Consumable(USE_SECONDS, ItemAnimation.BRUSH, SoundEvent.BLOCK_WOOL_HIT, false, emptyList())
+// BLOCK holds the hand still. items/bandage.json adds the wrapping motion, made by tools/bandage_motion.py.
+private val wrap = Consumable(USE_SECONDS, ItemAnimation.BLOCK, SoundEvent.BLOCK_WOOL_HIT, false, emptyList())
 
 // Its own group, so a rider's cooldown does not spread to other items. The client requires a duration above zero.
 private const val COOLDOWN_GROUP = "aechronis:bandage"
