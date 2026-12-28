@@ -75,6 +75,8 @@ private class WorldLandAccessContext(
         territoryChunk?.let { chunk -> territory?.let { warzoneOccupier(it, chunk) } }
     }
 
+    private val holder by lazy { territory?.let(FlagWar::peacetimeHolder) }
+
     /** As in war, whoever holds or is capturing the chunk (their town or nation) interacts freely; warzone allies are rivals. */
     private fun onCapturingSide(): Boolean {
         val residentTown = checkNotNull(resident).town ?: return false
@@ -103,6 +105,8 @@ private class WorldLandAccessContext(
         get() = territoryChunk?.let { warHolder(checkNotNull(territory), it) }?.let { isOnWarSideOf(it, checkNotNull(resident)) }
     override val warAllowed: Boolean
         get() = territoryChunk?.let { hasWarPermissions(checkNotNull(resident), checkNotNull(territory), it) } == true
+    override val heldPermission: Boolean?
+        get() = holder?.let { hasTownPermissions(action.permission, it, checkNotNull(resident)) }
     override val plotPermission: Boolean?
         get() = Plot.at(checkNotNull(town), position.blockX, position.blockY, position.blockZ)
             ?.let { getPlotPermission(action.permission, it, checkNotNull(resident), checkNotNull(town)) }
@@ -114,7 +118,7 @@ private class WorldLandAccessContext(
         } == true
     override val protectedChestAllowed: Boolean
         get() {
-            val controllingTown = warzoneTown ?: checkNotNull(town)
+            val controllingTown = warzoneTown ?: holder ?: checkNotNull(town)
             return position !in controllingTown.protectedBlocks || checkNotNull(resident).hasTownProtectedChestPermissions(controllingTown)
         }
     override val flagPlacementAllowed: Boolean

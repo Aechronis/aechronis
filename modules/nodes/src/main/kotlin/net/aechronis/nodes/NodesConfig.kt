@@ -138,6 +138,9 @@ data class NodesConfig(
     // fraction of territory income that goes to occupier
     val taxIncomeRate: Double = 0.2,
 
+    // fraction of income that goes to the town still holding a territory after a war
+    val heldIncomeRate: Double = 1.0,
+
     // probability that a hidden ore event resources go to occupier
     val taxMineRate: Double = 0.2,
 

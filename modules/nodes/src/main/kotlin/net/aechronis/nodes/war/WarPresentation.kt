@@ -266,18 +266,18 @@ internal class WarPresentation(private val state: FlagWarState) {
         when (outcome) {
             TownDefeatOutcome.ALREADY_DEFEATED_THIS_WAR -> Unit
             TownDefeatOutcome.LOST_LIFE -> Message.broadcast(
-                "${ChatColor.DARK_RED}[Conquest] ${attackerTown.name} occupied all territories of " +
+                "${ChatColor.DARK_RED}[Conquest] ${attackerTown.name} occupied " +
                     "$defeatedTownName, which lost a life and has " +
                     "${defeatedTown.lives} remaining; liberating its home this war restores that life!",
             )
             TownDefeatOutcome.ANNEXED -> Message.broadcast(
-                "${ChatColor.DARK_RED}[Conquest] ${attackerTown.name} occupied all territories of " +
+                "${ChatColor.DARK_RED}[Conquest] ${attackerTown.name} occupied " +
                     "$defeatedTownName, which has ${defeatedTown.lives} lives remaining; " +
                     "${attacker?.name ?: attackerTown.name} made the decisive capture!",
             )
             TownDefeatOutcome.ABSORBED -> Message.broadcast(
                 "${ChatColor.DARK_RED}[Conquest] ${attackerTown.name} took $defeatedTownName; " +
-                    "all of its territories are now part of ${attackerTown.name}, and " +
+                    "it is now part of ${attackerTown.name}, and " +
                     "${attacker?.name ?: attackerTown.name} made the decisive capture!",
             )
             TownDefeatOutcome.FINAL_LIFE_PROTECTED -> Message.broadcast(
@@ -301,10 +301,24 @@ internal class WarPresentation(private val state: FlagWarState) {
         )
     }
 
+    fun townFollowedCapital(town: Town, nation: Nation) {
+        Message.broadcast(
+            "${ChatColor.DARK_RED}[Conquest] ${town.nation?.name} lost its capital with no lives left; " +
+                "${town.name} is now part of ${nation.name}!",
+        )
+    }
+
+    fun townStripped(town: Town, conqueror: Town, lostTerritories: Int) {
+        Message.broadcast(
+            "${ChatColor.DARK_RED}[Conquest] ${town.name} ended the war with its home occupied by ${conqueror.name}; " +
+                "it lost $lostTerritories territories and has ${town.lives} ${if (town.lives == 1) "life" else "lives"} remaining!",
+        )
+    }
+
     fun aiTownAbsorbed(absorbedTownName: String, conqueror: Town) {
         Message.broadcast(
             "${ChatColor.DARK_RED}[Conquest] $absorbedTownName ended the war with its home occupied by " +
-                "${conqueror.name}; all of its territories are now part of ${conqueror.name}!",
+                "${conqueror.name}; it is now part of ${conqueror.name}!",
         )
     }
 

@@ -19,6 +19,7 @@ import net.aechronis.nodes.objects.Territory
 import net.aechronis.nodes.objects.TerritoryChunk
 import net.aechronis.nodes.objects.Town
 import net.aechronis.nodes.utils.ChatColor
+import net.aechronis.nodes.war.FlagWar
 import net.aechronis.nodes.war.Warzone
 import net.minestom.server.entity.Player
 import net.minestom.server.event.player.PlayerBlockBreakEvent
@@ -78,7 +79,7 @@ object NodesChestProtectionListener {
 }
 
 private fun controllingTown(territory: Territory, blockX: Int, blockZ: Int): Town? {
-    if (!Warzone.isActive(territory)) return territory.town
+    if (!Warzone.isActive(territory)) return FlagWar.peacetimeHolder(territory) ?: territory.town
     return TerritoryChunk.fromBlock(blockX, blockZ)?.occupier ?: territory.occupier ?: territory.town
 }
 

@@ -4,6 +4,7 @@ import net.aechronis.nodes.Nodes
 import net.aechronis.nodes.objects.Building
 import net.aechronis.nodes.objects.Territory
 import net.aechronis.nodes.objects.Town
+import net.aechronis.nodes.war.FlagWar
 import net.aechronis.nodes.war.Warzone
 import net.minestom.server.item.Material
 
@@ -41,25 +42,29 @@ object IncomeCalculator {
      * Calculates the same rates as [calculate], retaining the source for town
      * income information. Building income belongs to the town which owns the
      * territory containing the building, and is taxed while that territory is
-     * occupied just like resource-node income.
+     * occupied just like resource-node income. A captured town with no lives
+     * left passes its whole share on to its nation's capital.
      */
     fun calculateBreakdown(): Map<Town, IncomeBreakdown> {
         val incomes = LinkedHashMap<Town, MutableIncomeBreakdown>()
 
+        // A town may already have tax income from an earlier town's occupied
+        // territory. Do not replace that accumulator when its own turn runs.
+        fun incomeOf(town: Town) = incomes.getOrPut(town.incomeRecipient, ::MutableIncomeBreakdown)
+
         Town.all().forEach { town ->
-            // A town may already have tax income from an earlier town's occupied
-            // territory. Do not replace that accumulator when its own turn runs.
-            incomes.getOrPut(town, ::MutableIncomeBreakdown)
+            val ownIncome = incomeOf(town)
             town.territories.forEach { territoryId ->
                 val territory = Territory.fromId(territoryId) ?: return@forEach
                 val territoryIncome = incomeForTerritory(territory)
                 val occupier = territory.occupier
                 if (occupier == null) {
-                    incomes.getValue(town).add(territoryIncome)
+                    ownIncome.add(territoryIncome)
                 } else {
-                    val taxRate = Nodes.config.taxIncomeRate.coerceIn(0.0, 1.0)
-                    incomes.getOrPut(occupier, ::MutableIncomeBreakdown).add(territoryIncome, taxRate)
-                    incomes.getValue(town).add(territoryIncome, 1.0 - taxRate)
+                    val held = FlagWar.peacetimeHolder(territory) != null
+                    val taxRate = (if (held) Nodes.config.heldIncomeRate else Nodes.config.taxIncomeRate).coerceIn(0.0, 1.0)
+                    incomeOf(occupier).add(territoryIncome, taxRate)
+                    ownIncome.add(territoryIncome, 1.0 - taxRate)
                 }
             }
         }

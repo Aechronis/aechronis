@@ -162,7 +162,9 @@ internal class WarAttackRules(private val state: FlagWarState) {
     // 3. allied chunk occupied by an opponent
     // 4. town's occupied territory, chunk occupied by an opponent
     // 5. ally's occupied territory, chunk occupied by an opponent
+    // A nation out of the war attacks nothing, even through staff exempt from its ban.
     fun chunkIsAttackable(chunk: TerritoryChunk, territory: Territory, attackingTown: Town): Boolean {
+        if (attackingTown.nation?.let(HomeCaptureBan::isConquered) == true) return false
         if (townIsWarOpponent(attackingTown, territory.town)) {
             return true
         }

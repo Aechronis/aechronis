@@ -55,6 +55,9 @@ internal interface LandAccessContext {
     /** Null means no town holds the land in a war, or the chunk is being capped; false is a terminal denial. */
     val capturePermission: Boolean?
     val warAllowed: Boolean
+
+    /** The holder's own town permissions on land it still holds after a war; null when nobody does. */
+    val heldPermission: Boolean?
     val plotPermission: Boolean?
     val townAllowed: Boolean
     val occupierAllowed: Boolean
@@ -93,8 +96,10 @@ internal object LandAccessPolicy {
         }
         if (context.warAllowed) return LandAccessDecision.ALLOW
 
-        val plotPermission = context.plotPermission
-        val allowed = plotPermission ?: (
+        // Land held after a war follows the holder's permissions; the owner's plots and permissions wait until it is retaken.
+        val heldPermission = context.heldPermission
+        val plotPermission = if (heldPermission == null) context.plotPermission else null
+        val allowed = heldPermission ?: plotPermission ?: (
             context.townAllowed || (action.occupierCanGrant && context.occupierAllowed)
             )
         if (allowed) return checkProtectedChest(action, context)

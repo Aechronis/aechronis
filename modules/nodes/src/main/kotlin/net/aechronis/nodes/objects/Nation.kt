@@ -165,15 +165,28 @@ class Nation(
         fun removeTown(nation: Nation, town: Town): Result<Town> {
             if (town.nation !== nation) return Result.failure(net.aechronis.nodes.constants.ErrorNationDoesNotHaveTown)
             assignTown(town, null)
+            settleDeparture(nation)
+            membershipChanged()
+            return Result.success(town)
+        }
+
+        /** Dissolves a nation left without towns, or replaces a capital that left it. */
+        private fun settleDeparture(nation: Nation) {
             if (nation.towns.isEmpty()) {
                 destroy(nation)
-            } else if (town === nation.capital) {
+            } else if (nation.capital.nation !== nation) {
                 nation.capital = nation.towns.first()
                 Town.initializeCapitalLives(nation.capital)
                 nation.capital.residents.forEach { it.player()?.let { player -> Message.print(player, "Your town is now the capital of ${nation.name}") } }
             }
+        }
+
+        /** Moves towns between nations in one step, so no town is made capital of a nation that is about to be empty. */
+        internal fun transferTowns(moves: Map<Town, Nation>) {
+            val previousNations = moves.keys.mapNotNull(Town::nation).toSet()
+            moves.forEach(::assignTown)
+            previousNations.forEach(::settleDeparture)
             membershipChanged()
-            return Result.success(town)
         }
 
         /**

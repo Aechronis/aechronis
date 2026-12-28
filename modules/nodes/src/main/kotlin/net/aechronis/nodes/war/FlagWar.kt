@@ -284,8 +284,6 @@ object FlagWar {
         canOnlyAttackBorders = false
         destructionEnabled = false
         skirmishTargetsByNation.clear()
-        townsDefeatedThisWar.clear()
-        townsOwedLife.clear()
         needsSave = true
 
         // kill save task
@@ -308,7 +306,9 @@ object FlagWar {
             occupiedChunks.remove(coord)
         }
 
-        capture.absorbConqueredTowns()
+        capture.settleWar()
+        townsDefeatedThisWar.clear()
+        townsOwedLife.clear()
 
         attackers.entries.removeIf { it.value.isEmpty() }
         Nametag.refreshRelationships()
@@ -333,6 +333,8 @@ object FlagWar {
             occupations.startSaveTask()
             throw error
         }
+        // Settled land and nations live in towns.json; do not leave them to the next periodic save.
+        Nodes.saveWorld(checkIfNeedsSave = false, async = true)
     }
 
     fun printInfo(sender: CommandSender, detailed: Boolean = false) = presentation.printInfo(sender, detailed)
@@ -409,14 +411,22 @@ object FlagWar {
 
     internal fun clearOccupationsBy(town: Town) = occupations.clearOccupationsBy(town)
 
+    /**
+     * The town still holding [territory] after a war, which controls access to it and takes its
+     * income although another town owns it. Null during a war, and for colonies and warzones.
+     */
+    internal fun peacetimeHolder(territory: Territory): Town? = if (enabled) null else warCaptor(territory)
+
+    /** The town that captured [territory] in a war and still holds it. Null for colonies and warzones. */
+    internal fun warCaptor(territory: Territory): Town? = territory.occupier?.takeIf {
+        territoryOccupations[territory.id]?.colonized != true &&
+            !isColonized(territory.core) &&
+            !Warzone.isRegistered(territory)
+    }
+
     /** Ends every war occupation in one batch, keeping colonies and warzone land. Returns how many territories were released. */
     internal fun releaseWarOccupations(): Int = synchronized(Nodes.occupationPersistenceLock) {
-        val territories = Territory.all().filter { territory ->
-            territory.occupier != null &&
-                territoryOccupations[territory.id]?.colonized != true &&
-                !isColonized(territory.core) &&
-                !Warzone.isRegistered(territory)
-        }
+        val territories = Territory.all().filter { peacetimeHolder(it) != null }
         Town.releaseAll(territories)
         territories.size
     }

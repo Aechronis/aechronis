@@ -22,7 +22,7 @@ If you have no friends and no one is accepting you [see are discord](https://dis
 
 ### war
 
-Declare war on a town or nation with /war enemyname
+Staff declare and end wars; players cannot declare one. While a war is running, you can attack nations at war with yours.  
 Attack enemy's territory by putting down a fence block in a chunk (fence is a "flag")
 
 - You must attack from the outside of a territory
@@ -34,7 +34,17 @@ Attack enemy's territory by putting down a fence block in a chunk (fence is a "f
 Turn on minimap to see where to attack: use /t minimap
 Capture a territory's home chunk ("H" symbol on the minimap) to capture the territory
 
-Capturing a town's home territory occupies all of its territories for the attacking town and removes one defending-town life. The defending town keeps ownership of its land and remains in existence at zero lives. During normal war, a town can lose only one life per war; modes that disable annexation protect its final life. If the town's nation or allies liberate its home before the war ends, the town gets that life back, but losing the home again costs it again. A town that ends a war at zero lives with its home still occupied joins the occupier's nation; an AI town is instead dissolved, and all of its territories become part of the occupying town. Towns with a scheduled or running warzone are exempt from town-wide defeat.
+Capturing a town's home territory occupies all of its territories for the attacking town, except those another town already captured, and removes one defending-town life. Its residents cannot join the server until the home is retaken or the war ends. If the town is a capital on its last life, this applies to its whole nation. During normal war, a town can lose only one life per war; modes that disable annexation protect its final life. If the town's nation or allies retake its home before the war ends, the town gets that life and its home back, but every other territory has to be retaken too. Losing the home again costs the life again.
+
+When the war ends:
+
+- Chunks captured without their territory's home chunk go back to the defender.
+- Captured territories of a town that still has its home stay part of that town, but the capturing town keeps holding them until they are retaken in a later war. The holder gets all of their income, and its town permissions decide who can build, interact and open chests there.
+- A capital with a life left whose home is occupied gets back its home and the territories touching it. The rest go to the town that captured the home, except territories another town captured, which go to that town.
+- A town at zero lives whose home is occupied joins the occupier's nation with all of its territories. If it was a capital, every town in its nation joins too, except towns whose own home another nation captured.
+- An AI town at zero lives is dissolved, and its territories become part of the occupying town, except territories another town captured, which go to that town.
+
+A captured town with no lives left pays its income to the capital of its new nation. Towns with a scheduled or running warzone are exempt from town-wide defeat; if the home of one is captured, it is given back when the war ends.
 
 ### colonization
 

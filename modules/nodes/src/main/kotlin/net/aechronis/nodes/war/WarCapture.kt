@@ -27,6 +27,7 @@ internal class WarCapture(
         if (mode != AttackMode.WAR) {
             // An AI town is not held as a colony: its land joins the attacker's town outright.
             if (defeatedTown.isAi) {
+                cedeToCaptors(defeatedTown, attackerTown)
                 Town.merge(attackerTown, defeatedTown, annexed = true)
                 defeatedTerritories.forEach(PortWarpTask::cancelWarpsToPortsInTerritoryIfAccessRevoked)
                 return TownDefeatOutcome.ABSORBED
@@ -77,36 +78,92 @@ internal class WarCapture(
     }
 
     /**
-     * Settles conquests when the war ends: a town left at zero lives with its home
-     * still occupied joins the occupier's nation, which then releases the town's land.
-     * An AI town is merged into the occupying town instead.
+     * Settles conquests when the war ends, for every town whose home an enemy still holds:
+     * a town at zero lives joins the holder's nation, and if it was a capital the rest of its
+     * nation joins with it. A town with lives left keeps its home and the land touching it, and
+     * loses the rest to the town holding the home. An AI town is merged into that town instead.
+     * Land that another town captured goes to that town in both cases.
+     * Other occupied land stays occupied until it is retaken in a later war.
      */
-    fun absorbConqueredTowns() = synchronized(Nodes.occupationPersistenceLock) {
-        for (town in Town.all()) {
-            if (town.lives > 0 || Warzone.ownsRegisteredZone(town)) continue
+    fun settleWar() = synchronized(Nodes.occupationPersistenceLock) {
+        val holders = Town.all().associateWith(::homeHolder)
+        val settlement = WarSettlement.resolve(
+            holders.map { (town, holder) ->
+                SettlingTown(
+                    id = town.uuid,
+                    nation = town.nation?.uuid,
+                    capital = town.nation?.capital === town,
+                    lives = town.lives,
+                    defeatedThisWar = town.uuid in state.townsDefeatedThisWar,
+                    homeHolderNation = holder?.nation?.uuid,
+                )
+            },
+        )
+
+        for ((town, holder) in holders) {
+            if (holder == null || town.uuid !in settlement.stripped) continue
             val home = Territory.fromId(town.home) ?: continue
-            // Colonies are held outside the global war and do not end with it.
-            if (occupations.isColonized(home.core)) continue
-            val conqueror = home.occupier ?: continue
-            val nation = conqueror.nation ?: continue
-            if (town.nation === nation) continue
-
-            if (town.isAi) {
-                val townName = town.name
-                Town.merge(conqueror, town, annexed = true)
-                presentation.aiTownAbsorbed(townName, conqueror)
-                continue
-            }
-
-            town.nation?.let { previousNation -> Nation.removeTown(previousNation, town) }
-            Nation.addTown(nation, town)
-            Town.releaseAll(
-                town.territories
-                    .mapNotNull(Territory::fromId)
-                    .filter { territory -> territory.occupier?.nation === nation },
-            )
-            presentation.townAbsorbed(town, conqueror, nation)
+            val (kept, lost) = town.territories
+                .mapNotNull(Territory::fromId)
+                .partition { it === home || home.neighbors.contains(it.id) }
+            lost.groupBy { captorOf(it) ?: holder }.forEach { (captor, land) -> Town.annexTerritories(captor, town, land) }
+            Town.releaseAll(kept.filter { it.occupier?.nation === holder.nation })
+            presentation.townStripped(town, holder, lost.size)
         }
+
+        val mergers = holders.filter { (town, holder) ->
+            town.isAi && town.lives <= 0 && holder != null && holder.nation !== town.nation
+        }
+        val moves = holders.keys.mapNotNull { town ->
+            settlement.joins[town.uuid]?.let(Nation::fromUuid)?.let { nation -> town to nation }
+        }.toMap()
+        // Announced first: a nation left without towns is gone after the move.
+        moves.forEach { (town, nation) ->
+            val holder = holders[town]
+            when {
+                town in mergers -> Unit
+                town.lives > 0 || holder == null -> presentation.townFollowedCapital(town, nation)
+                else -> presentation.townAbsorbed(town, holder, nation)
+            }
+        }
+        if (moves.isNotEmpty()) Nation.transferTowns(moves)
+        // After the moves, so that dissolving an AI capital does not promote another town of its old nation.
+        for ((town, holder) in mergers) {
+            val conqueror = holder ?: continue
+            val townName = town.name
+            cedeToCaptors(town, conqueror)
+            Town.merge(conqueror, town, annexed = true)
+            presentation.aiTownAbsorbed(townName, conqueror)
+        }
+
+        // Land taken from a town that is now on the holder's own side has nobody to be held from.
+        // A home still held here conquered nothing, as its town owns a warzone, so it goes back.
+        Town.releaseAll(
+            Territory.all().filter { territory ->
+                val holder = FlagWar.peacetimeHolder(territory) ?: return@filter false
+                val town = territory.town
+                territory.id == town?.home || (holder.nation != null && holder.nation === town?.nation)
+            },
+        )
+    }
+
+    private fun captorOf(territory: Territory): Town? = FlagWar.warCaptor(territory)?.takeIf { it.nation != null }
+
+    /** Before [town] is merged into [conqueror], gives land that other towns captured in a war to those towns. */
+    private fun cedeToCaptors(town: Town, conqueror: Town) = town.territories
+        .mapNotNull(Territory::fromId)
+        .groupBy { captorOf(it) ?: conqueror }
+        .filterKeys { it !== conqueror }
+        .forEach { (captor, land) ->
+            Town.releaseAll(land)
+            Town.annexTerritories(captor, town, land)
+        }
+
+    /** The town of a nation holding [town]'s home in the war, if any. Colonies and warzones are settled elsewhere. */
+    private fun homeHolder(town: Town): Town? {
+        if (Warzone.ownsRegisteredZone(town)) return null
+        val home = Territory.fromId(town.home) ?: return null
+        return captorOf(home)
     }
 
     fun capture(attack: Attack) {
@@ -189,6 +246,7 @@ internal class WarCapture(
                             val outcome = resolveTownDefeat(attackerTown, territoryTown, attack.mode)
                             presentation.townDefeated(outcome, attackerTown, territoryTown, defeatedTownName, attacker)
                         }
+                        if (attack.mode == AttackMode.WAR) territoryTown?.nation?.let(HomeCaptureBan::kickConqueredNation)
                     }
 
                     PortWarpTask.cancelWarpsToPortsInTerritoryIfAccessRevoked(territory)

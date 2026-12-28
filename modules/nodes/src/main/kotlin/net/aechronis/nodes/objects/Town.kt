@@ -325,7 +325,8 @@ class Town(
             if (commitWarState) FlagWar.commitTerritoryOccupation(territory, town, colonized = false)
         }
 
-        // Occupy all of a defeated town's land, preserving its ownership and residents.
+        // Occupy a defeated town's land, preserving its ownership and residents.
+        // Land another town already captured in war stays with that town.
         internal fun annex(
             annexingTown: Town,
             defeatedTown: Town,
@@ -337,7 +338,7 @@ class Town(
 
             val territories = defeatedTown.territories
                 .mapNotNull(Territory::fromId)
-                .toList()
+                .filter { territory -> FlagWar.warCaptor(territory).let { it == null || it === annexingTown } }
 
             FlagWar.deferMinimapRefresh {
                 territories.forEach { territory ->
@@ -372,11 +373,7 @@ class Town(
                 // Territory occupations belong to the previous ownership state and must not
                 // survive an ownership transfer.
                 endOccupation(territory)
-                source.mutableTerritories.remove(territory.id)
-                source.mutableAnnexed.remove(territory.id)
-                destination.mutableTerritories.add(territory.id)
-                if (annexed) destination.mutableAnnexed.add(territory.id)
-                territory.town = destination
+                moveTerritory(destination, source, territory, annexed)
             }
             FlagWar.flushTerritoryOccupationJournal()
 
@@ -384,6 +381,23 @@ class Town(
             destination.markChanged()
             Resident.renderMinimaps()
             transferred.size
+        }
+
+        private fun moveTerritory(destination: Town, source: Town, territory: Territory, annexed: Boolean) {
+            source.mutableTerritories.remove(territory.id)
+            source.mutableAnnexed.remove(territory.id)
+            destination.mutableTerritories.add(territory.id)
+            if (annexed) destination.mutableAnnexed.add(territory.id)
+            territory.town = destination
+        }
+
+        /** Transfers part of [source]'s land, never its home, to [destination]. Occupations are left to the caller. */
+        internal fun annexTerritories(destination: Town, source: Town, territories: Collection<Territory>) = synchronized(Nodes.occupationPersistenceLock) {
+            require(destination !== source) { "A town cannot annex its own land" }
+            require(territories.all { it.town === source && it.id != source.home }) { "Only ${source.name}'s land outside its home can be annexed" }
+            territories.forEach { moveTerritory(destination, source, it, annexed = true) }
+            source.markChanged()
+            destination.markChanged()
         }
 
         /**
@@ -815,6 +829,10 @@ class Town(
 
     val isAi: Boolean get() = aiConfig.controlled
 
+    /** Who collects this town's income: a captured town with no lives left pays its nation's capital. */
+    val incomeRecipient: Town
+        get() = nation?.capital?.takeIf { lives <= 0 && uuid !in FlagWar.townsDefeatedThisWar } ?: this
+
     // re-usable nametag strings, for each diplomatic relation type
     var nametagTown: String = "${DiplomaticRelationship.TOWN.chatColor}[${this.name}]"
     var nametagNation: String = "${DiplomaticRelationship.NATION.chatColor}[${this.name}]"
@@ -893,6 +911,7 @@ class Town(
         Message.print(sender, "- Territories${ChatColor.WHITE}: ${this.territories.size}")
         Message.print(sender, "- Lives${ChatColor.WHITE}: ${this.lives}")
         Message.print(sender, "- Nation${ChatColor.WHITE}: $nation")
+        incomeRecipient.takeIf { it !== this }?.let { Message.print(sender, "- Income goes to${ChatColor.WHITE}: ${it.name}") }
         this.nation?.rallyCap?.let { rallyCap ->
             Message.print(sender, "- War rally cap${ChatColor.WHITE}: $rallyCap online players")
         }
