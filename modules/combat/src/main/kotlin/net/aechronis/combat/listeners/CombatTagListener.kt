@@ -2,6 +2,7 @@ package net.aechronis.combat.listeners
 
 import net.aechronis.combat.Combat
 import net.aechronis.combat.managers.CombatTags
+import net.aechronis.combat.managers.DeathCam
 import net.aechronis.server.modules.ModuleEvents
 import net.minestom.server.MinecraftServer
 import net.minestom.server.entity.Player
@@ -35,6 +36,8 @@ object CombatTagListener {
             // Death listeners run synchronously; retain their penalties without persisting zero health.
             PlayerDeathListener.killWithMessage(player, PlayerDeathListener.combatLogoutMessage(player.name))
             player.heal()
+            // Saved where they stood, they would rejoin at the fight as if they had never died.
+            DeathCam.combatLogged(player)
         }
     }
 

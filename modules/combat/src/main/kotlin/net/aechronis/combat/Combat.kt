@@ -10,6 +10,7 @@ import net.aechronis.combat.listeners.CooldownResetListener
 import net.aechronis.combat.listeners.FallDistanceListener
 import net.aechronis.combat.listeners.FireListener
 import net.aechronis.combat.listeners.HatListener
+import net.aechronis.combat.listeners.ItemUseListener
 import net.aechronis.combat.listeners.KeyPressListener
 import net.aechronis.combat.listeners.LagCompensationListener
 import net.aechronis.combat.listeners.MannequinDamageListener
@@ -271,6 +272,7 @@ object Combat {
                 ReloadListener.init()
                 FireListener.init()
                 ThrowableListener.init()
+                ItemUseListener.init()
                 MeleeListener.init()
                 FallDistanceListener.init()
                 PlayerDeathListener.init()

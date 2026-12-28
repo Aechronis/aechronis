@@ -18,6 +18,9 @@ internal class CombatPlayerState {
     var heldThrowable: Throwable? = null
     var drawnAt = 0L
 
+    /** Type of the item the player last started using. */
+    var usedItemType: String? = null
+
     val previousPositions = ArrayDeque<Pos>()
     var speed = 0f
     var lastActionTime = 0L

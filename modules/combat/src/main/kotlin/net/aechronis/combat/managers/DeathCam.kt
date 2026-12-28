@@ -48,6 +48,7 @@ import net.minestom.server.network.packet.server.play.DeathCombatEventPacket
 import net.minestom.server.network.packet.server.play.EntityMetaDataPacket
 import net.minestom.server.network.packet.server.play.RespawnPacket
 import net.minestom.server.network.packet.server.play.UpdateHealthPacket
+import net.minestom.server.tag.Tag
 import net.minestom.server.timer.TaskSchedule
 import java.util.concurrent.ConcurrentHashMap
 
@@ -121,8 +122,15 @@ object DeathCam {
     /** True from a player's death until they have respawned. */
     fun isActive(player: Player): Boolean = sessions.containsKey(player)
 
+    // A combat logger is killed as they leave and never watches, but is saved as respawned all the same.
+    private val combatLogged = Tag.Boolean("combat:combat_logged")
+
+    internal fun combatLogged(player: Player) {
+        player.setTag(combatLogged, true)
+    }
+
     fun respawned(player: Player): Respawned? {
-        if (!isActive(player)) return null
+        if (!isActive(player) && player.getTag(combatLogged) != true) return null
         // What Player.respawn gives back.
         return Respawned(player.respawnPoint, player.getAttributeValue(Attribute.MAX_HEALTH).toFloat(), 20, 5f)
     }
