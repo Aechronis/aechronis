@@ -3,24 +3,26 @@
 
 <img src="/info/1.png">
 
-Welcome to aechronis we are minecraft server no 34943940394 doing fun historical iterations
-for a group of node enjoyers. If you are just here for the guides goto [quick guide](guide.md).
-If you just got banned for a rule you didnt know because no one reads the rules goto [rules](rules.md).
+Welcome to Aechronis, one of the biggest Minecraft geopol servers. We recreate real life history
+and adapt it into minecraft, so even you, an ordinary human can play in wars hunderds of years ago!
+If you are just here to find out how to play Aechronis, please take a look at [quick guide](guide.md).
+However if you just got banned off of the server, proceed your way to the [rules](rules.md) to see 
+why you exactly got banned.
 
-Enjoy the srvr!
+We hope you'll have a great time on the server!
 
 ### Infomation
 
-- IP: play.aechronis.net
-- Dynmap: [map.aechronis.net](https://map.aechronis.net/)
-- Bans: [aechronis.net/bans](/bans)
-- Github: [github.com/aechronis](https://github.com/aechronis/)
-- Discord: [discord.aechronis.net](https://discord.aechronis.net/)
-- Texture Pack: [github.com/aechronis/reasource-pack](https://github.com/Aechronis/resource-pack/releases/)
+- The IP of our server is play.aechronis.net
+- Check out our historical map: [map.aechronis.net](https://map.aechronis.net/)
+- All of our bans are public with reason, punishment and time: [aechronis.net/bans](/bans)
+- In the Github we commit all of our changes/updates: [github.com/aechronis](https://github.com/aechronis/)
+- Join the Discord to talk to the community or ask for help: [discord.aechronis.net](https://discord.aechronis.net/)
+- Our texturepack is oepn source, so you may always check it out: [github.com/aechronis/reasource-pack](https://github.com/Aechronis/resource-pack/releases/)
 
 #### Contact
 - Email: **aechronissupport@proton.me**
-- Players: Contact us via discord cucks 
+- Players: You may contact us via the Discord server linked above!
 
 #### Affiliation Disclaimer
 
