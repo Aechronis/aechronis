@@ -21,7 +21,7 @@ internal const val HEAVY_PROJECTILE_MULTIPLIER = 0.75F
 
 // Handles exactly like a vanilla bow; only the damage is ours, the same at every range and without random crits.
 // Not Material.BOW: the client refuses to draw one without vanilla arrows in the inventory.
-// ponytail: no ammo; every drawn shot is free.
+// Needs a plain arrow in the inventory to draw, and each shot spends one.
 internal fun bow(
     name: String,
     label: String,

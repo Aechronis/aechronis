@@ -109,6 +109,22 @@ class Throwable(
         return holdable.with(DataComponents.USE_COOLDOWN, UseCooldown(cooldown / 1000f, cooldownGroup))
     }
 
+    /** Bows draw only with an arrow in the inventory. The client poses any consumable, so it is taken off without one. */
+    internal fun syncBow(player: Player) {
+        if (!vanillaArrow) return
+        val held = player.itemInMainHand
+        val armed = arrowSlot(player) != null
+        if (held.has(DataComponents.CONSUMABLE) == armed) return
+        player.itemInMainHand = if (armed) withHoldToThrow(held) else held.without(DataComponents.CONSUMABLE)
+    }
+
+    /** The first slot holding a plain arrow. */
+    private fun arrowSlot(player: Player): Int? =
+        (0 until player.inventory.size).firstOrNull {
+            val stack = player.inventory.getItemStack(it)
+            stack.material() == Material.ARROW && Item.getFromItemStack(stack) == null
+        }
+
     fun hold(player: Player): Boolean {
         // A blocked hotbar scroll interrupts item use on the client, which then starts it again.
         Combat.playerStates[player]?.heldThrowable?.let { return it === this }
@@ -118,6 +134,7 @@ class Throwable(
             return false
         }
         if (Item.getFromItemStack(player.itemInMainHand) !== this) return false
+        if (vanillaArrow && arrowSlot(player) == null) return false
 
         val state = Combat.playerStates.getOrCreate(player)
         state.heldThrowable = this
@@ -138,6 +155,12 @@ class Throwable(
         if (vanillaFlight && !vanillaArrow && heldTicks(heldMillis) < TRIDENT_CHARGE_TICKS) return
         val power = drawMillis?.let { drawPower(heldMillis, it) } ?: 1.0
         if (power < MIN_DRAW_POWER) return
+        if (vanillaArrow) {
+            // The arrows may have left the inventory during the draw.
+            val slot = arrowSlot(player) ?: return
+            val arrows = player.inventory.getItemStack(slot)
+            player.inventory.setItemStack(slot, arrows.withAmount(arrows.amount() - 1))
+        }
         // read before the arrow flies: the shooter may hold something else when it lands
         val powerMultiplier =
             if (vanillaArrow) Enchants.powerMultiplier(Enchants.level(player.itemInMainHand, Enchantment.POWER)) else 1F

@@ -53,11 +53,11 @@ private const val COUCH_TICKS = 72_000
 
 // Clients often send two moves on one tick and none on the next, so this spans an even number of ticks.
 private const val SPEED_SAMPLE_TICKS = 10
-private const val METER_TICKS = 2
-private const val METER_SEGMENTS = 12
-private val METER_EMPTY = TextColor.color(0x3A3A3A)
-private val METER_START = TextColor.color(0x9C5A2B)
-private val METER_END = TextColor.color(0xFFD75E)
+internal const val METER_TICKS = 2
+internal const val METER_SEGMENTS = 12
+internal val METER_EMPTY = TextColor.color(0x3A3A3A)
+internal val METER_START = TextColor.color(0x9C5A2B)
+internal val METER_END = TextColor.color(0xFFD75E)
 
 /** A falling horse slows down in the air. From a drop until this long after it, that costs the charge nothing. */
 private const val DROP_TICKS = SPEED_SAMPLE_TICKS + 4L

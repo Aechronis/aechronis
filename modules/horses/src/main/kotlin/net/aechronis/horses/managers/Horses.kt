@@ -437,8 +437,12 @@ object Horses {
         blockMounting(player)
     }
 
-    fun blockMounting(player: Player) {
-        mountBlockedUntil[player.uuid] = System.currentTimeMillis() + MOUNT_COOLDOWN_MS
+    /** Never shortens a longer block. */
+    fun blockMounting(
+        player: Player,
+        millis: Long = MOUNT_COOLDOWN_MS,
+    ) {
+        mountBlockedUntil.merge(player.uuid, System.currentTimeMillis() + millis, ::maxOf)
     }
 
     fun mountCooldownMillis(player: Player): Long {

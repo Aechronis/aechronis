@@ -78,6 +78,20 @@ class HitsToKillTest {
         }
     }
 
+    @Test
+    fun bracedPikeHalvesDamageToPlayers() {
+        val stack = pike.toItemStack()
+        val dealt =
+            listOf(stack, stack.withItemModel(model("pike-braced"))).map { held ->
+                val attacker = player().apply { itemInMainHand = held }
+                bracingTicks[attacker] = 41L
+                val event = EntityDamageEvent(player(), Damage(DamageType.PLAYER_ATTACK, attacker, attacker, null, 4F), null)
+                onPikeHit(event)
+                event.damage.amount
+            }
+        assertEquals(listOf(4F, 2F), dealt)
+    }
+
     private fun criticals(weapon: Melee) = hits(weapon, weapon.criticalMultiplier)
 
     /** Mirrors MeleeListener's multipliers, then runs the module's own armor bonuses and combat's armor reduction. */

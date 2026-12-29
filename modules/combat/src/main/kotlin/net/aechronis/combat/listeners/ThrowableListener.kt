@@ -16,6 +16,7 @@ import net.minestom.server.event.player.PlayerDeathEvent
 import net.minestom.server.event.player.PlayerPacketEvent
 import net.minestom.server.event.player.PlayerSpawnEvent
 import net.minestom.server.event.player.PlayerSwapItemEvent
+import net.minestom.server.event.player.PlayerTickEvent
 import net.minestom.server.network.packet.client.play.ClientPlayerActionPacket
 
 object ThrowableListener {
@@ -24,6 +25,10 @@ object ThrowableListener {
     private fun onBeginItemUse(event: PlayerBeginItemUseEvent) {
         val throwable = Item.getFromItemStack(event.itemStack) as? Throwable ?: return
         if (event.hand != PlayerHand.MAIN || !throwable.hold(event.player)) event.isCancelled = true
+    }
+
+    private fun onTick(event: PlayerTickEvent) {
+        (Item.getFromItemStack(event.player.itemInMainHand) as? Throwable)?.syncBow(event.player)
     }
 
     private fun onCancelItemUse(event: PlayerCancelItemUseEvent) {
@@ -67,11 +72,14 @@ object ThrowableListener {
     // Saved stacks can predate the components that let the client hold them.
     private fun onInventoryItemChange(event: InventoryItemChangeEvent) {
         val throwable = Item.getFromItemStack(event.newItem) as? Throwable ?: return
+        // bows are kept by syncBow, which depends on the holder's arrows
+        if (throwable.vanillaArrow) return
         val upgraded = throwable.withHoldToThrow(event.newItem)
         if (upgraded != event.newItem) event.inventory.setItemStack(event.slot, upgraded)
     }
 
     fun init() {
+        Combat.eventNode.addListener(PlayerTickEvent::class.java, ThrowableListener::onTick)
         Combat.eventNode.addListener(PlayerBeginItemUseEvent::class.java, ThrowableListener::onBeginItemUse)
         Combat.eventNode.addListener(PlayerCancelItemUseEvent::class.java, ThrowableListener::onCancelItemUse)
         Combat.eventNode.addListener(PlayerPacketEvent::class.java, ThrowableListener::onPacket)
