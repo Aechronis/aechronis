@@ -2,7 +2,6 @@ package net.aechronis.server.constants
 
 import net.aechronis.bundles.objects.Bundle
 import net.aechronis.combat.objects.ArmorPiece
-import net.aechronis.horses.objects.HorseType
 import net.aechronis.killshop.objects.ShopItem
 import net.aechronis.server.items.bandage
 import net.aechronis.server.weapons.bastardSword
@@ -76,9 +75,6 @@ object ShopCatalog {
                 pernach.toItemStack() to 2,
                 shestoper.toItemStack() to 3,
                 lance.toItemStack() to 3,
-                HorseType.SHIRE.egg() to 1,
-                HorseType.ARABIAN.egg() to 2,
-                HorseType.THOROUGHBRED.egg() to 3,
             )
         (free.map { it to 0 } + priced).map { (item, cost) -> ShopItem(item, cooldownTicks = 0, cost = cost) }
     }
