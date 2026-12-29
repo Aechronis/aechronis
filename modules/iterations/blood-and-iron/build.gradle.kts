@@ -8,6 +8,7 @@ base {
 
 dependencies {
     compileOnly(project(":modules:utils"))
+    compileOnly(project(":modules:bundles"))
     compileOnly(project(":modules:combat"))
     compileOnly(project(":modules:horses"))
     compileOnly(project(":modules:killshop"))

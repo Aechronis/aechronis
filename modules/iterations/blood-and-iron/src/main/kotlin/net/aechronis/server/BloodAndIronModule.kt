@@ -4,11 +4,10 @@ import net.aechronis.combat.CombatConfig
 import net.aechronis.combat.CombatModule
 import net.aechronis.combat.objects.Item
 import net.aechronis.horses.managers.Horses
-import net.aechronis.horses.objects.HorseType
 import net.aechronis.killshop.KillShopModule
 import net.aechronis.killshop.ShopConfig
-import net.aechronis.killshop.objects.ShopItem
 import net.aechronis.server.constants.Armor
+import net.aechronis.server.constants.ShopCatalog
 import net.aechronis.server.items.bandage
 import net.aechronis.server.items.forgetBandageLock
 import net.aechronis.server.items.interruptBandage
@@ -41,8 +40,6 @@ import net.minestom.server.event.item.PlayerBeginItemUseEvent
 import net.minestom.server.event.item.PlayerFinishItemUseEvent
 import net.minestom.server.event.player.PlayerSpawnEvent
 import net.minestom.server.event.player.PlayerTickEvent
-import net.minestom.server.item.ItemStack
-import net.minestom.server.item.Material
 import java.net.URI
 
 private const val MAX_HEALTH = 40.0
@@ -58,7 +55,7 @@ class BloodAndIronModule : AechronisModule {
                 .hash("97348d602be6def05fdfa9eee339ac64be5badd6")
                 .build(),
         )
-    override val dependencies = setOf("combat", "horses", "killshop")
+    override val dependencies = setOf("bundles", "combat", "horses", "killshop")
 
     // Ahead of combat's listeners, so a hit the pike refuses has no side effects.
     private val events = EventNode.all("blood-and-iron").setPriority(-1000)
@@ -77,18 +74,7 @@ class BloodAndIronModule : AechronisModule {
     override fun configure(context: ModuleContext) {
         CombatModule.configure(CombatConfig(enchants = enchantStrengths))
         Item.registerItems(*(Armor.all + weapons + bandage).toTypedArray())
-        // TEMPORARY: /shop hands out food and every weapon and armor piece for free, for PvP testing. Remove before release.
-        val food = listOf(Material.COOKED_BEEF, Material.COOKED_CHICKEN, Material.BREAD).map { ItemStack.of(it, 64) }
-        val supplies = food + bandage.toItemStack().withAmount(64)
-        val horses = (HorseType.entries - HorseType.WILD).map { it.egg() } + ItemStack.of(Material.SADDLE)
-        KillShopModule.configure(
-            ShopConfig(
-                shopItems =
-                    ((weapons + Armor.all).map { it.toItemStack() } + horses + supplies).map {
-                        ShopItem(it, cooldownTicks = 0, cost = 0)
-                    },
-            ),
-        )
+        KillShopModule.configure(ShopConfig(shopItems = ShopCatalog.items))
     }
 
     override fun initialize(context: ModuleContext) {
