@@ -1,0 +1,3 @@
+# Hats
+
+*Coming soon.*

@@ -1,0 +1,3 @@
+# Resource pack
+
+*Coming soon.*

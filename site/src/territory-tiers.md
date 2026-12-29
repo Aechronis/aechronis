@@ -32,7 +32,7 @@ Capture times are 25% longer in territories that border the wilderness, on top o
 ### Buildings
 
 - [Victorian Era buildings](./iterations/victorian-era/buildings.md)
-- [A New Millenium buildings](./iterations/a-new-millenium/buildings.md)
+- [A New Millennium buildings](./iterations/a-new-millenium/buildings.md)
 
 ### Resource pack
 

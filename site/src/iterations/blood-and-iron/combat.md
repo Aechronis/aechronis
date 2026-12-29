@@ -1,0 +1,3 @@
+# Weapons
+
+*Coming soon.*

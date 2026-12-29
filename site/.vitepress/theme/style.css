@@ -51,3 +51,6 @@
     gap: 1rem;
   }
 }
+
+.home-buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+.vp-doc .home-buttons a { padding: 10px 20px; border: 1px solid var(--vp-c-brand-1); border-radius: 8px; text-decoration: none; font-weight: 600; }

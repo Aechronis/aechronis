@@ -2,6 +2,9 @@ name: Site Pages
 
 on:
   push:
+  pull_request:
+    paths:
+      - site/**
   workflow_dispatch:
 
 permissions:
@@ -10,7 +13,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -31,11 +34,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Configure Pages
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v6
       # prebuild exports weapon stats, meshes, and textures from this checkout.
       - name: Generate weapon catalogue and build site
         run: npm run build
       - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
           path: site/.vitepress/dist
