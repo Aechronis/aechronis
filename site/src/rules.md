@@ -189,14 +189,14 @@ The following are mandatory. Staff may remove any build that violates this Artic
 ### 7.7 Operation of war
 * (a) Staff declare war and conduct the roleplay announcement. A Player cannot declare war.
 * (b) A Player may capture only chunks adjacent to land held by the Player's side, to wilderness or to unclaimed land, and only from nations at war with the Player's nation, except in a skirmish or deathwar.
-* (c) During war a Player may loot enemy town chests. After war the Server withholds access to those chests, except in a node held by the conqueror, where the conquering town's permissions apply. Player corpses may be looted at any time.
-* (d) A town that has lost all of its lives is a dead town. A dead town is not deleted, and its nodes are not transferred to any other town. A nation that captures a dead town keeps it, together with its nodes.
+* (c) During war a Player may loot enemy town chests. After war the Server withholds access to those chests. Player corpses may be looted at any time.
+* (d) A town that has lost all of its lives is a dead town. A dead town is not deleted, and its nodes are not transferred to any other town except under (j). A nation that captures a dead town keeps it, together with its nodes.
 * (e) A capital with two lives that is captured loses all of its nodes except its home node and those that directly border it. The conquering nation receives the nodes it loses, except that a node already captured by another town goes to that town.
-* (f) When a capital with one life is captured, all of the nation's towns are annexed into the conquering nation, except that a town whose own home node was captured by a different nation is annexed into that nation. No town is deleted, and no node is removed from or transferred between towns.
+* (f) When a capital with one life is captured, all of the nation's towns are annexed into the conquering nation, except that a town whose own home node was captured by a different nation is annexed into that nation. No town is deleted, and no node is removed from or transferred between towns except under (j).
 * (g) The income of a captured town goes to the conquering nation.
 * (h) A Player may leave a nation by using /t leave. A twenty-four (24) hour cooldown applies between uses, and Staff cannot override it.
 * (i) A Player cannot split or switch nations, or request that Staff cede or seed nodes to another nation. Annexation through war is not ceding or seeding.
-* (j) A node captured in war remains part of its town if that town's home is not held by the enemy when the war ends, but the conqueror holds it and receives its income until it is retaken in a later war.
+* (j) A node captured in war is permanently transferred to the conquering town when the war ends, if the home of the town that owned it is not held by the enemy.
 * (k) A captured town whose home is retaken during the war regains its home node and only those other nodes that its side also retakes.
 * (l) While a town's home node is held by the enemy during war, the town's Players are removed from the Server and cannot rejoin until the home node is retaken or the war ends. Where the town is a capital with no lives left, this applies to every Player of the nation.
 * (m) Capturing a town's home node captures all of its other nodes, except those another town has already captured. Those nodes stay with the town that captured them until they are retaken.

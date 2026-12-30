@@ -83,7 +83,7 @@ internal class WarCapture(
      * nation joins with it. A town with lives left keeps its home and the land touching it, and
      * loses the rest to the town holding the home. An AI town is merged into that town instead.
      * Land that another town captured goes to that town in both cases.
-     * Other occupied land stays occupied until it is retaken in a later war.
+     * Every other occupied territory is transferred to the town holding it.
      */
     fun settleWar() = synchronized(Nodes.occupationPersistenceLock) {
         val holders = Town.all().associateWith(::homeHolder)
@@ -145,6 +145,20 @@ internal class WarCapture(
                 territory.id == town?.home || (holder.nation != null && holder.nation === town?.nation)
             },
         )
+
+        // Whatever is still held changes owner for good. Homes were all released above.
+        Territory.all()
+            .mapNotNull { territory ->
+                val holder = FlagWar.peacetimeHolder(territory) ?: return@mapNotNull null
+                val town = territory.town ?: return@mapNotNull null
+                Triple(holder, town, territory)
+            }
+            .groupBy({ it.first to it.second }, { it.third })
+            .forEach { (owners, land) ->
+                val (holder, town) = owners
+                Town.releaseAll(land)
+                Town.annexTerritories(holder, town, land)
+            }
     }
 
     private fun captorOf(territory: Territory): Town? = FlagWar.warCaptor(territory)?.takeIf { it.nation != null }

@@ -45,9 +45,9 @@ If the town's nation or allies retake its home before the war ends, the town get
 When the war ends:
 
 - Chunks captured without their territory's home chunk go back to the defender.
-- Conquered territories of a town that still has its home stay part of that town, but the capturing town keeps holding them until they are retaken in a later war. The holder gets all of their income, and its town permissions decide who can build, interact and open chests there.
+- Conquered territories of a town that still has its home are transferred to the capturing town for good.
 - A capital with a life left whose home is occupied gets back its home and the territories touching it. The rest go to the town that captured the home, except territories another town captured, which go to that town.
-- A town at zero lives whose home is occupied joins the occupier's nation with all of its territories. If it was a capital, every town in its nation joins too, except towns whose own home another nation captured.
+- A town at zero lives whose home is occupied joins the occupier's nation with all of its territories, except territories a town of another nation captured, which go to that town. If it was a capital, every town in its nation joins too, except towns whose own home another nation captured.
 - An AI town at zero lives is dissolved, and its territories become part of the occupying town, except territories another town captured, which go to that town.
 
 A captured town with no lives left pays its income to the capital of its new nation. Towns with a scheduled or running warzone are exempt from town-wide defeat; if the home of one is captured, it is given back when the war ends.
