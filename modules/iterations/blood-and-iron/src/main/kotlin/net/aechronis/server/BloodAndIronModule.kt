@@ -7,9 +7,13 @@ import net.aechronis.combat.utils.GunHandSkins
 import net.aechronis.horses.managers.Horses
 import net.aechronis.killshop.KillShopModule
 import net.aechronis.killshop.ShopConfig
+import net.aechronis.nodes.NodesConfig
+import net.aechronis.nodes.NodesModule
 import net.aechronis.server.constants.Armor
+import net.aechronis.server.constants.Factories
 import net.aechronis.server.constants.ShopCatalog
 import net.aechronis.server.constants.SiegeEngines
+import net.aechronis.server.items.applyEnchantBook
 import net.aechronis.server.items.bandage
 import net.aechronis.server.items.forgetBandageLock
 import net.aechronis.server.items.interruptBandage
@@ -47,6 +51,7 @@ import net.minestom.server.entity.attribute.Attribute
 import net.minestom.server.event.EventNode
 import net.minestom.server.event.entity.EntityAttackEvent
 import net.minestom.server.event.entity.EntityDamageEvent
+import net.minestom.server.event.inventory.InventoryPreClickEvent
 import net.minestom.server.event.item.PlayerBeginItemUseEvent
 import net.minestom.server.event.item.PlayerFinishItemUseEvent
 import net.minestom.server.event.player.PlayerBlockInteractEvent
@@ -69,7 +74,7 @@ class BloodAndIronModule : AechronisModule {
                 .hash("97348d602be6def05fdfa9eee339ac64be5badd6")
                 .build(),
         )
-    override val dependencies = setOf("bundles", "combat", "horses", "killshop")
+    override val dependencies = setOf("bundles", "combat", "horses", "killshop", "nodes")
 
     // Ahead of combat's listeners, so a hit the pike refuses has no side effects.
     private val events = EventNode.all("blood-and-iron").setPriority(-1000)
@@ -89,6 +94,13 @@ class BloodAndIronModule : AechronisModule {
         CombatModule.configure(CombatConfig(enchants = enchantStrengths))
         Item.registerItems(*(Armor.all + weapons + bandage + SiegeEngines.all).toTypedArray())
         GunHandSkins.crewArms = true
+        NodesModule.configure(
+            NodesConfig(
+                activeBuildings = Factories.list,
+                activeBuildingDurationMs = Factories.DURATION_MS,
+                defaultRespawnPoint = context.spawnPoint,
+            ),
+        )
         KillShopModule.configure(ShopConfig(shopItems = ShopCatalog.items))
     }
 
@@ -118,6 +130,7 @@ class BloodAndIronModule : AechronisModule {
         events.addListener(PlayerBeginItemUseEvent::class.java, ::refuseBandage)
         events.addListener(PlayerSpawnEvent::class.java, ::forgetBandageLock)
         events.addListener(PlayerFinishItemUseEvent::class.java, ::onBandageUsed)
+        events.addListener(InventoryPreClickEvent::class.java, ::applyEnchantBook)
         events.addListener(EntityDamageEvent::class.java, ::onPikeHit)
         events.addListener(EntityDamageEvent::class.java, ::onPernachHit)
         events.addListener(EntityDamageEvent::class.java, ::onSpearHit)

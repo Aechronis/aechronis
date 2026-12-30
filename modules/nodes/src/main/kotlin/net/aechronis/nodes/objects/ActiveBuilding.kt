@@ -28,6 +28,7 @@ class ActiveBuilding(
     inputs: List<ItemStack> = emptyList(),
     displayName: Component = Nodes.config.activeBuildings.firstOrNull { it.name == definitionName }?.displayName
         ?: Component.text(definitionName.replace('-', ' ')),
+    selected: String? = null,
 ) : Building(Math.floorDiv(position.blockX(), 16), Math.floorDiv(position.blockZ(), 16), tier, displayName) {
     val outputPosition: Pos get() = Pos(position).add(0.5, 1.1, 0.5)
 
@@ -56,9 +57,28 @@ class ActiveBuilding(
     var production: Production? = production
         private set
 
+    /** Recipe an automatic building repeats. */
+    @Volatile
+    var selected: String? = selected
+        private set
+
     override val type = "active"
     val definition: ActiveBuildingDefinition?
         get() = Nodes.config.activeBuildings.firstOrNull { it.name == definitionName }
+    internal val automatic: Boolean get() = definition?.automatic == true
+
+    /** What an automatic building runs next: the picked recipe, or the first if this tier no longer offers it. */
+    internal fun nextRecipe(): ActiveBuildingRecipe? {
+        val recipes = definition?.recipes?.get(tier).orEmpty()
+        return recipes.firstOrNull { it.name == selected } ?: recipes.firstOrNull()
+    }
+
+    /** Takes effect from the next run; the current one keeps what it started with. */
+    @Synchronized
+    internal fun select(recipe: ActiveBuildingRecipe) {
+        selected = recipe.name
+        changed()
+    }
 
     /** Plain name of what the current run produces, for chat and the web map. */
     fun producingName(): String? {
@@ -110,6 +130,7 @@ class ActiveBuilding(
         val world = building.world
         val position = building.position
         val production = building.production
+        val selected = building.selected
         val producing = building.producingName()
         val displayName = PlainTextComponentSerializer.plainText().serialize(building.displayName)
         val inputs = building.inputItems()

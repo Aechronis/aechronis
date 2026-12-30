@@ -63,16 +63,21 @@ class HitsToKillTest {
 
     @Test
     fun sharpnessAndProtection() {
-        assertEquals(listOf(20, 19, 18, 17), (0..3).map { hits(longsword, sharpness = it).last() })
-        assertEquals(listOf(20, 22, 24), (0..2).map { hits(longsword, protection = it).last() })
+        assertEquals(listOf(20, 19, 17, 16), (0..3).map { hits(longsword, sharpness = it).last() })
+        assertEquals(listOf(20, 22, 23, 25), (0..3).map { hits(longsword, protection = it).last() })
     }
 
     @Test
-    fun sharpness3AndProtection2CancelOut() {
+    fun sharpnessTakesOneHitOffMediumArmorPerLevel() {
+        assertEquals(listOf(16, 15, 14, 13), (0..3).map { hits(longsword, sharpness = it)[2] })
+    }
+
+    @Test
+    fun sharpness3AndProtection3CancelOut() {
         for (weapon in listOf(longsword, bastardSword, handAxe, spear, pernach, shestoper, pike, swordbreaker)) {
             for (multiplier in listOf(1.0, weapon.criticalMultiplier)) {
                 val plain = hits(weapon, multiplier).drop(1)
-                val maxed = hits(weapon, multiplier, sharpness = 3, protection = 2).drop(1)
+                val maxed = hits(weapon, multiplier, sharpness = 3, protection = 3).drop(1)
                 plain.zip(maxed).forEach { (a, b) -> assertTrue(abs(a - b) <= 1, "${weapon.name}: $plain, enchanted $maxed") }
             }
         }

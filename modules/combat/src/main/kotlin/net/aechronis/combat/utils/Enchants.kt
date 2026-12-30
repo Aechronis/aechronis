@@ -63,7 +63,7 @@ object Enchants {
     private val toolEnchants = setOf(Enchantment.EFFICIENCY, Enchantment.SILK_TOUCH, Enchantment.UNBREAKING)
 
     /** Why [enchantment] would do nothing on [item], or null when it has an effect. */
-    internal fun inertReason(
+    fun inertReason(
         enchantment: RegistryKey<Enchantment>,
         item: ItemStack,
     ): String? = inertReason(enchantment, Item.getFromItemStack(item), item.has(DataComponents.EQUIPPABLE))

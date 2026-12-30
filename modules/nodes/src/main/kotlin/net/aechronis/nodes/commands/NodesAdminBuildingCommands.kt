@@ -142,7 +142,8 @@ class NodesAdminBuildingDeleteCommand : NodesCommand("delete", "nodes.admin") {
                 Message.error(player, "No building in this chunk")
                 return@setDefaultExecutor
             }
-            if (building is ActiveBuilding && building.production != null) {
+            // automatic factories are always producing, so waiting would never end
+            if (building is ActiveBuilding && building.production != null && !building.automatic) {
                 Message.error(player, "Wait for production to finish before deleting this building")
                 return@setDefaultExecutor
             }
@@ -170,7 +171,7 @@ class NodesAdminBuildingSetTierCommand : NodesCommand("settier", "nodes.admin") 
                 Message.error(player, "No building in this chunk")
                 return@addSyntax
             }
-            if (building is ActiveBuilding && building.production != null) {
+            if (building is ActiveBuilding && building.production != null && !building.automatic) {
                 Message.error(player, "Wait for production to finish before changing its tier")
                 return@addSyntax
             }
@@ -196,7 +197,8 @@ class NodesAdminBuildingSetProgressCommand : NodesCommand("setprogress", "nodes.
             }
             val percent = context[progressArg]
             if (!ActiveBuildings.setProgress(building, percent)) {
-                Message.error(player, "This factory is idle; start a recipe through /t buildings first")
+                val hint = if (building.automatic) "it starts by itself once a town owns this territory" else "start a recipe through /t buildings first"
+                Message.error(player, "This factory is idle; $hint")
                 return@addSyntax
             }
             Message.print(player, "${building.definitionName} production progress set to $percent%")

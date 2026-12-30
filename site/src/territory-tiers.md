@@ -27,10 +27,13 @@ Every tier makes a territory earn more, mine better and hold longer.
 
 Capture times are 25% longer in territories that border the wilderness, on top of the tier bonus.
 
+In Blood and Iron, tiers also raise what factories drop: [every second tier adds one more full drop](./iterations/blood-and-iron/buildings.md#territory-tier-bonus). Siege factories are the exception.
+
 ## Iteration resources
 
 ### Buildings
 
+- [Blood and Iron buildings](./iterations/blood-and-iron/buildings.md)
 - [Victorian Era buildings](./iterations/victorian-era/buildings.md)
 - [A New Millennium buildings](./iterations/a-new-millenium/buildings.md)
 

@@ -16,16 +16,16 @@ import net.minestom.server.potion.PotionEffect
 
 /**
  * Shares of the hit instead of flat damage, so an enchantment is worth the same on every weapon.
- * Sharpness III and Protection II on a full set cancel out, so the unenchanted balance also holds for maxed players.
+ * A level of Protection on a full set cancels a level of Sharpness or Power, so the unenchanted balance also holds for maxed players.
  */
 internal val enchantStrengths =
     EnchantConfig(
         sharpnessPerLevel = 0.0,
         sharpnessBase = 0.0,
-        sharpnessSharePerLevel = 0.05,
+        sharpnessSharePerLevel = 0.07,
         powerPerLevel = 0.07,
         powerBase = 0.0,
-        protectionPerPoint = 0.02,
+        protectionPerPoint = 0.017,
     )
 
 /** Every Blood and Iron weapon, one file each. */

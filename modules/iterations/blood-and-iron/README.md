@@ -12,7 +12,9 @@ All paths are under `src/main/kotlin/net/aechronis/server/`.
 | `weapons/Weapons.kt` | The registration list and shared text helpers |
 | `weapons/Ranged.kt` | Bow builder, ranged damage and armor set bonus |
 | `items/Bandage.kt` | The bandage: its stats and healing |
+| `items/EnchantBooks.kt` | Enchanted books factories drop, and putting one on gear |
 | `constants/Armor.kt` | Armor stats |
+| `constants/Factories.kt` | Active factories: what each tier offers and how long a run takes |
 | `BloodAndIronModule.kt` | Registration, player health, event wiring |
 
 **New weapon:** add `weapons/<Weapon>.kt` and one line in `weapons/Weapons.kt`.

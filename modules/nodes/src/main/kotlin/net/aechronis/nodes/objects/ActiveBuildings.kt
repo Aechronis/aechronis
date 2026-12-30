@@ -56,8 +56,16 @@ object ActiveBuildings {
 
     @Synchronized
     internal fun start(player: Player, building: ActiveBuilding, recipe: ActiveBuildingRecipe) {
-        if (building.production != null || !canManage(player, building)) return
+        if (!canManage(player, building)) return
         if (recipe !in building.definition?.recipes?.get(building.tier).orEmpty()) return
+        if (building.automatic) {
+            if (recipe.name == building.nextRecipe()?.name) return
+            building.select(recipe)
+            TownBuildingsMenu.refresh(building)
+            Message.print(player, "Factory makes ${recipe.name} from its next run")
+            return
+        }
+        if (building.production != null) return
         val remaining = consumeInputs(building.inputItems(), recipe.input)
         if (remaining == null) {
             player.sendMessage(
@@ -104,7 +112,14 @@ object ActiveBuildings {
         val buildings = Building.all().filterIsInstance<ActiveBuilding>()
         val now = System.currentTimeMillis()
         for (building in buildings) {
-            val production = building.production ?: continue
+            val territory = Territory.fromCoord(Coord(building.chunkX, building.chunkZ))
+            val production = building.production
+            if (production == null) {
+                if (building.automatic && territory?.town != null) {
+                    building.nextRecipe()?.let { building.start(it, now) }
+                }
+                continue
+            }
             if (!production.isComplete(now)) {
                 warnIfDue(building, production.endsAt - now)
                 continue
@@ -120,8 +135,9 @@ object ActiveBuildings {
             chunkLoads.remove(building)
             // Completion is automatic; nobody needs to interact or be online to collect it, so the
             // output waits at the building until someone picks it up.
+            val multiplier = building.definition?.outputMultiplier(territory?.tier ?: 0) ?: 1
             production.output.forEach { stack ->
-                var left = stack.amount()
+                var left = stack.amount() * multiplier
                 while (left > 0) {
                     val amount = minOf(left, stack.maxStackSize())
                     Items.spawnPersistent(instance, building.outputPosition, stack.withAmount(amount))

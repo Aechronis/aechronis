@@ -67,7 +67,7 @@ object TownBuildingsMenu {
         if (page > 0) inventory.setItemStack(PREVIOUS_PAGE, icon(Material.ARROW, "Previous page"))
         val hasNextPage = (page + 1) * BUILDINGS_PER_PAGE < buildings.size
         if (hasNextPage) inventory.setItemStack(NEXT_PAGE, icon(Material.ARROW, "Next page"))
-        inventory.setItemStack(49, icon(Material.BOOK, "Town buildings", "Select an active building to deposit materials", "Completed output drops at the building"))
+        inventory.setItemStack(49, icon(Material.BOOK, "Town buildings", "Select a building for its details or inputs", "Completed output drops at the building"))
         player.openInventory(inventory)
         browsers[player.uuid] = Browse(town, inventory, page, shown, hasNextPage)
     }
@@ -89,10 +89,17 @@ object TownBuildingsMenu {
         val production = building.production
         val recipes = building.definition?.recipes?.get(building.tier).orEmpty()
         recipes.forEachIndexed { index, recipe ->
-            val lore = listOf(
-                Component.text("Requires: ", NamedTextColor.GRAY).append(ActiveBuildings.formatItems(recipe.input)),
+            val action = when {
+                building.automatic && recipe.name == building.nextRecipe()?.name ->
+                    if (recipe.name == production?.recipeName) "Selected • repeats every ${ActiveBuildings.durationText()}" else "Selected • made from the next run"
+                building.automatic -> "Click to switch • applies to the next run"
+                production == null -> "Click to start • ${ActiveBuildings.durationText()}"
+                else -> "Production in progress"
+            }
+            val lore = listOfNotNull(
+                recipe.input.takeIf { it.isNotEmpty() }?.let { Component.text("Requires: ", NamedTextColor.GRAY).append(ActiveBuildings.formatItems(it)) },
                 Component.text("Produces: ", NamedTextColor.GRAY).append(ActiveBuildings.formatItems(recipe.output)),
-                Component.text(if (production == null) "Click to start • ${ActiveBuildings.durationText()}" else "Production in progress", NamedTextColor.GREEN),
+                Component.text(action, NamedTextColor.GREEN),
             )
             control(BUILDING_INPUT_SLOTS + index, recipe.output.first().withAmount(1).withCustomName(recipe.displayName).withLore(lore))
         }
@@ -102,10 +109,12 @@ object TownBuildingsMenu {
             PRODUCTION_INFO,
             icon(
                 Material.CHEST,
-                "Shared inputs • $status",
-                "Place materials in the top three rows",
-                "Leaders/officers can click a recipe to start",
-                "Unused materials stay here for your town",
+                if (building.automatic) status else "Shared inputs • $status",
+                *if (building.automatic) {
+                    arrayOf("Runs by itself, no materials needed", "Leaders/officers pick what it makes")
+                } else {
+                    arrayOf("Place materials in the top three rows", "Leaders/officers can click a recipe to start", "Unused materials stay here for your town")
+                },
                 "Output: ${building.position.blockX()}, ${building.position.blockY()}, ${building.position.blockZ()}",
             ),
         )
@@ -131,7 +140,9 @@ object TownBuildingsMenu {
                 NEXT_PAGE -> if (browser.hasNextPage) navigate(player, open) { open(player, browser.town, browser.page + 1) }
                 in browser.buildings.indices -> {
                     val building = browser.buildings[event.slot]
-                    if (!ActiveBuildings.canManage(player, building)) {
+                    if (building is ActiveBuilding && building.automatic && !ActiveBuildings.canManage(player, building)) {
+                        building.printInfo(player)
+                    } else if (!ActiveBuildings.canManage(player, building)) {
                         if (building is ActiveBuilding) {
                             Message.error(player, "Only the owning town's leader or officers can open active factories")
                             return
@@ -267,7 +278,11 @@ object TownBuildingsMenu {
         if (building is ActiveBuilding) {
             val status = building.production?.let { "${it.recipeName}: ${it.progress(System.currentTimeMillis())}%" } ?: "Idle"
             lore += Component.text(status, NamedTextColor.YELLOW)
-            lore += Component.text("Click to open shared inputs and recipes", NamedTextColor.GREEN)
+            lore += if (building.automatic) {
+                Component.text("Runs by itself • Click to pick or view", NamedTextColor.GREEN)
+            } else {
+                Component.text("Click to open shared inputs and recipes", NamedTextColor.GREEN)
+            }
         } else {
             val income = building.income()
             lore += Component.text("Passive • hourly town income", NamedTextColor.GRAY)

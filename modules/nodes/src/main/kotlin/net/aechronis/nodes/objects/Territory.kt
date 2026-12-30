@@ -313,6 +313,10 @@ data class Territory(
     var town: Town? = null, // town owner
     var occupier: Town? = null, // town occupier (after being captured in war)
 ) {
+    /** Nodesweep tier from the territory's "tier1" to "tier10" resource node, 0 without one. */
+    val tier: Int
+        get() = resourceNodes.firstNotNullOfOrNull { if (it.startsWith("tier")) it.removePrefix("tier").toIntOrNull() else null } ?: 0
+
     companion object {
         private val territories = hashMapOf<TerritoryId, Territory>()
         private val chunks = java.util.concurrent.ConcurrentHashMap<Coord, TerritoryChunk>()

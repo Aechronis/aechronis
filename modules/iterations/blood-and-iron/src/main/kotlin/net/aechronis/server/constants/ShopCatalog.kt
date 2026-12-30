@@ -65,6 +65,9 @@ object ShopCatalog {
                 bandage.toItemStack().withAmount(16),
                 steak,
                 ItemStack.of(Material.SADDLE),
+                // free until siege ammo gets a crafting recipe
+                SiegeEngines.ballistaBolt.toItemStack().withAmount(16),
+                SiegeEngines.catapultStone.toItemStack().withAmount(16),
             )
         val priced =
             listOf(

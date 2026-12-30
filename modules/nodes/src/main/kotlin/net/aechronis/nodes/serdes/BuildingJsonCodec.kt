@@ -31,6 +31,7 @@ internal object BuildingJsonCodec {
             // web map label only; decodeActive takes the name from the definition
             put("displayName", snapshot.displayName)
             put("world", snapshot.world)
+            snapshot.selected?.let { put("selected", it) }
             put("x", snapshot.position.blockX())
             put("y", snapshot.position.blockY())
             put("z", snapshot.position.blockZ())
@@ -70,6 +71,7 @@ internal object BuildingJsonCodec {
             json.getValue("tier").jsonPrimitive.int,
             production,
             json["inputs"]?.jsonArray?.map { item -> SavedItems.decode(TagStringIO.tagStringIO().asCompound(item.jsonPrimitive.content)) }.orEmpty(),
+            selected = json["selected"]?.jsonPrimitive?.content,
         )
     }
 }

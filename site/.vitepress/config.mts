@@ -11,10 +11,12 @@ const pages = [
   ['overview', 'Overview'], ['server-updates', 'Server updates'], ['weapons', 'Weapons'], ['combat', 'Weapons'], ['vehicles', 'Vehicles'], ['vehicle-guide', 'Siege engines'],
     ['buildings', 'Buildings'], ['stats', 'Stats'], ['war-maps', 'Maps'],
 ]
+// Newest first; an iteration missing here goes on top.
+const iterationOrder = ['blood-and-iron', 'victorian-era', 'a-new-millenium']
 const iterations = readdirSync(iterationsDir, { withFileTypes: true })
   .filter(entry => entry.isDirectory() && !entry.name.startsWith('.')
     && pages.some(([page]) => existsSync(join(iterationsDir, entry.name, `${page}.md`))))
-  .sort((a, b) => a.name.localeCompare(b.name))
+  .sort((a, b) => iterationOrder.indexOf(a.name) - iterationOrder.indexOf(b.name))
   .map(entry => {
     const { title, current } = JSON.parse(readFileSync(join(iterationsDir, entry.name, 'iteration.json'), 'utf8'))
     if (typeof title !== 'string' || !title.trim()) {

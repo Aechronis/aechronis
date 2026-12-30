@@ -16,6 +16,9 @@ object Items {
         ItemListener.init()
     }
 
+    /** A dropped stack keeps a raised stack size (factory books) but not a lowered one. */
+    private fun dropped(stack: ItemStack): ItemStack = stack.withMaxStackSize(maxOf(stack.maxStackSize(), stack.material().maxStackSize()))
+
     fun spawn(
         instance: Instance,
         position: Pos,
@@ -23,7 +26,7 @@ object Items {
         velocity: Vec = Vec.ZERO,
         pickupDelayMs: Long = Vanilla.config.itemPickupDelayMs,
     ): ItemEntity {
-        val item = ItemEntity(stack.withMaxStackSize(stack.material().maxStackSize()))
+        val item = ItemEntity(dropped(stack))
         item.setPickupDelay(Duration.ofMillis(pickupDelayMs))
         item.setInstance(instance, position)
         item.scheduleRemove(Duration.ofSeconds(Vanilla.config.itemDespawnSeconds))
@@ -40,7 +43,7 @@ object Items {
         position: Pos,
         stack: ItemStack,
     ): ItemEntity {
-        val item = ItemEntity(stack.withMaxStackSize(stack.material().maxStackSize()))
+        val item = ItemEntity(dropped(stack))
         item.setPickupDelay(Duration.ofMillis(Vanilla.config.itemPickupDelayMs))
         item.isMergeable = false
         item.setInstance(instance, position)
