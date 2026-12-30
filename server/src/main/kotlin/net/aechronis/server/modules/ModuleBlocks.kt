@@ -1,5 +1,6 @@
 package net.aechronis.server.modules
 
+import net.aechronis.server.world.Waterlogging
 import net.kyori.adventure.key.Key
 import net.minestom.server.MinecraftServer
 import net.minestom.server.instance.block.Block
@@ -95,11 +96,12 @@ object ModuleBlocks {
         block: Block,
         factory: (BlockPlacementRule?) -> BlockPlacementRule,
     ) {
+        val wetFactory = { fallback: BlockPlacementRule? -> Waterlogging.wrap(factory(fallback)) }
         val manager = MinecraftServer.getBlockManager()
         val scope = ModuleRuntime.captureScope()
         if (scope == null) {
             check(!ModuleRuntime.isManagedRuntime()) { "No module generation is active" }
-            val rule = factory(manager.getBlockPlacementRule(block))
+            val rule = wetFactory(manager.getBlockPlacementRule(block))
             require(rule.block == block) { "Placement-rule factory returned a rule for ${rule.block}, expected $block" }
             manager.registerBlockPlacementRule(rule)
             return
@@ -113,7 +115,7 @@ object ModuleBlocks {
                     bridgeRegistered = true
                 }
             }
-        val rule = bridge.createReplacement(factory)
+        val rule = bridge.createReplacement(wetFactory)
         bridge.install(scope, rule)
         if (!bridgeRegistered) {
             manager.registerBlockPlacementRule(bridge)

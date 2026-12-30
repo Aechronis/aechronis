@@ -82,6 +82,7 @@ object ThrottledFluids {
         blocks.registerBlockPlacementRule(BubbleColumnPlacementRule())
         MinestomFluids.registry.register("minecraft:water", ThrottledWater())
         MinestomFluids.registry.register("minecraft:lava", StillLava())
+        Waterlogging.register()
         MinecraftServer.getGlobalEventHandler().addChild(
             EventNode
                 .all("fluids")
@@ -230,7 +231,7 @@ object ThrottledFluids {
         return -1
     }
 
-    private fun isSourceWater(block: Block) = block.compare(Block.WATER) && block.getProperty("level") == "0"
+    private fun isSourceWater(block: Block) = Waterlogging.isWaterPlant(block) || Waterlogging.isSource(block)
 
     private fun isHeld(block: Block) = block.solid() && block.getProperty("waterlogged") != "true"
 
@@ -260,16 +261,31 @@ object ThrottledFluids {
             block: Block,
         ) {
             if (!enabled) return
-            if (cannotFlow(instance, point, block)) {
+            // A water plant flows as the source it stands in.
+            val water = if (Waterlogging.isWaterPlant(block)) Block.WATER else block
+            if (cannotFlow(instance, point, water)) {
                 idle.set(true)
                 return
             }
             closedSides.set(sidesClosedByLand(instance, point))
             try {
-                tickIdle(instance, point) { super.onTick(instance, point, block) }
+                tickIdle(instance, point) { super.onTick(instance, point, water) }
             } finally {
                 closedSides.remove()
             }
+        }
+
+        override fun isInTile(block: Block): Boolean = Waterlogging.isWaterPlant(block) || super.isInTile(block)
+
+        /** Water never washes away a block that already holds water. */
+        override fun canBeReplacedWith(
+            instance: Instance?,
+            point: Point?,
+            other: Fluid?,
+            direction: Direction?,
+        ): Boolean {
+            val target = instance!!.getBlock(point!!)
+            return !Waterlogging.holdsWater(target) && super.canBeReplacedWith(instance, point, other, direction)
         }
 
         override fun getDirections(block: Block): Collection<Direction> = super.getDirections(block) - closedSides.get()

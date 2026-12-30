@@ -1,6 +1,7 @@
 package net.aechronis.vanilla.managers
 
 import net.aechronis.server.modules.ModuleBlocks
+import net.aechronis.server.world.Waterlogging
 import net.aechronis.utils.events.BlockLogAction
 import net.aechronis.utils.events.logPlayerBlockChange
 import net.aechronis.vanilla.Vanilla
@@ -296,7 +297,9 @@ object Signs {
         sneaking: Boolean,
     ): Block? {
         val family = family(type) ?: return null
-        val waterlogged = instance.getBlock(position).liquid().toString()
+        val current = instance.getBlock(position)
+        // Only a source waterlogs; flowing water or lava must not turn into a new water source.
+        val waterlogged = (Waterlogging.isSource(current) || Waterlogging.isWaterPlant(current)).toString()
         val directions = nearestLookingDirections(playerPosition, clickedFace)
         return when (kind(type)) {
             SignKind.STANDING, SignKind.WALL -> {
