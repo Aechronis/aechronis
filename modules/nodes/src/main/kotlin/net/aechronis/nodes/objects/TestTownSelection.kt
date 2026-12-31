@@ -1,8 +1,11 @@
 package net.aechronis.nodes.objects
 
+import net.aechronis.combat.managers.CombatTags
 import net.aechronis.nodes.Message
 import net.aechronis.nodes.Nodes
+import net.aechronis.nodes.commands.arguments.NameArgument
 import net.aechronis.server.hasPermission
+import net.aechronis.server.modules.ModuleScheduler
 import net.kyori.adventure.key.Key
 import net.kyori.adventure.nbt.CompoundBinaryTag
 import net.kyori.adventure.text.Component
@@ -30,7 +33,6 @@ internal fun testTownLockedSide(redPopulation: Int, bluePopulation: Int, differe
 /** Handles the optional two-town team selection mode. */
 object TestTownSelection {
     private val lockedTownAction = Key.key("nodes", "test_town_locked")
-    private val cancelAction = Key.key("nodes", "test_town_cancel")
 
     private data class Targets(
         val red: Town,
@@ -55,9 +57,15 @@ object TestTownSelection {
             "${requestedTown.name} is currently overpowered; join ${other(targets, requestedTown).name} instead"
         }
         check(currentTown?.leader !== resident) { "Transfer town leadership before switching towns" }
-
+        check(currentTown == null || !CombatTags.isInCombat(player)) { "You can't switch towns while in combat" }
+        // A longer cooldown is left over from before the test; it must not trap a new player in the dialog.
+        val remainingMillis = resident.townJoinCooldownRemainingMillis()
+        check(remainingMillis !in 1..Nodes.config.townLeaveJoinCooldown) { "You can join a town again in ${(remainingMillis + 999) / 1000} seconds" }
         if (currentTown != null) Town.removeResident(currentTown, resident)
-        check(Town.addResident(requestedTown, resident, bypassTestTownSelection = true)) { "Could not join ${requestedTown.name}" }
+        check(Town.addResident(requestedTown, resident, bypassTestTownSelection = true, bypassJoinRestrictions = true)) {
+            "Could not join ${requestedTown.name}"
+        }
+        resident.lockTownJoining()
         player.teleport(requestedTown.spawnpoint)
         requestedTown
     }
@@ -73,6 +81,14 @@ object TestTownSelection {
         player.showDialog(joinDialog(targets))
     }
 
+    /** Shows the picker once the current action is done, so a player who is only being moved to another town never sees it. */
+    fun showJoinDialogNextTick(player: Player, resident: Resident) {
+        if (!isEnabled()) return
+        ModuleScheduler.scheduleNextTick {
+            if (player.isOnline) showJoinDialog(player, resident)
+        }
+    }
+
     fun init() {
         Nodes.eventNode.addListener(PlayerCustomClickEvent::class.java, this::onCustomClick)
     }
@@ -81,6 +97,8 @@ object TestTownSelection {
         if (event.key != lockedTownAction) return
         if (targets() == null) return
         Message.error(event.player, "That town is currently overpowered; join the other town instead")
+        // The lock may have moved since the dialog was opened, and the player cannot close it.
+        Resident.fromPlayer(event.player)?.let { showJoinDialog(event.player, it) }
     }
 
     private fun joinDialog(targets: Targets): Dialog.MultiAction {
@@ -99,21 +117,17 @@ object TestTownSelection {
         val metadata = DialogMetadata(
             Component.text("Choose your town", NamedTextColor.GOLD),
             null,
-            true,
             false,
-            DialogAfterAction.CLOSE,
+            false,
+            DialogAfterAction.NONE,
             body,
             emptyList(),
         )
+        // No escape and no cancel button: the dialog stays open until a join succeeds.
         return Dialog.MultiAction(
             metadata,
             listOf(townButton(targets.red, locked === targets.red), townButton(targets.blue, locked === targets.blue)),
-            DialogActionButton(
-                Component.text("Cancel", NamedTextColor.GRAY),
-                null,
-                120,
-                DialogAction.Custom(cancelAction, CompoundBinaryTag.empty()),
-            ),
+            null,
             2,
         )
     }
@@ -132,7 +146,7 @@ object TestTownSelection {
             Component.text("Join ${town.name}", NamedTextColor.GREEN),
             Component.text("Join and teleport to this town's spawn", NamedTextColor.GRAY),
             150,
-            DialogAction.RunCommand("/town join ${town.name}"),
+            DialogAction.RunCommand("/town join ${NameArgument.toArg(town.name)}"),
         )
     }
 

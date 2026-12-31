@@ -33,3 +33,9 @@ module calls with one line in `initialize`.
   -25% (heavy); medium and light have none, and there is no separate set penalty.
 - A full heavy set takes 25% less projectile damage, after armor.
 - Balance target: a longsword kills full heavy armor in 12 critical hits. `HitsToKillTest` holds the hit counts.
+
+## Combat test
+
+Start the server with `TEST_TOWNS=TownA,TownB` to make every player without a town pick one of those two existing towns
+on join. They can change towns with `/town join`, or `/town leave` and pick again, once a minute. `/town kick` is off.
+Staff with the `*` permission do not get the dialog but can use `/town join`. Without the variable nothing changes.

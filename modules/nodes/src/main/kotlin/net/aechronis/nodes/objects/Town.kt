@@ -627,7 +627,11 @@ class Town(
             resident.trusted = false
             TownMembershipRequests.cancel(resident)
             resident.minimap?.refresh()
-            resident.player()?.let { player -> Nametag.onResidentAdded(town, player) }
+            resident.player()?.let { player ->
+                Nametag.onResidentAdded(town, player)
+                // The picker cannot be closed by the player, also when staff add them to a town.
+                if (TestTownSelection.isEnabled()) player.closeDialog()
+            }
             Nodes.markWorldDirty()
             return true
         }
@@ -640,6 +644,7 @@ class Town(
             resident.minimap?.refresh()
             if (player != null) WaypointMenu.closeBrowse(player, resident)
             if (player != null) Nametag.onResidentRemoved(town, player)
+            if (player != null) TestTownSelection.showJoinDialogNextTick(player, resident)
             Nodes.markWorldDirty()
         }
 

@@ -123,9 +123,7 @@ object NodesPlayerJoinQuitListener {
         resident.createMinimap(player)
         SeasonTowns.onJoin(resident)
         Warzone.onPlayerTerritoryChanged(player, net.aechronis.nodes.objects.Territory.fromPlayer(player))
-        ModuleScheduler.scheduleNextTick {
-            if (player.isOnline) TestTownSelection.showJoinDialog(player, resident)
-        }
+        TestTownSelection.showJoinDialogNextTick(player, resident)
 
         // send any active war or colonization progress bars
         if (FlagWar.attackers[player.uuid]?.isNotEmpty() == true) {

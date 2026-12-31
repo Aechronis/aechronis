@@ -105,7 +105,11 @@ class TownApplyCommand : NodesCommand("apply", null, "join") {
             if (TestTownSelection.isEnabled()) {
                 TestTownSelection.join(player, resident, context[townArg])
                     .onSuccess { town -> Message.print(player, "You joined ${town.name} and were teleported to its spawn") }
-                    .onFailure { error -> Message.error(player, error.message ?: "Could not join that town") }
+                    .onFailure { error ->
+                        Message.error(player, error.message ?: "Could not join that town")
+                        // Refresh which town is locked; does nothing for players who already have a town.
+                        TestTownSelection.showJoinDialog(player, resident)
+                    }
                 return@addSyntax
             }
 
@@ -327,16 +331,12 @@ class TownLeaveCommand : NodesCommand("leave") {
         private val cancelLeaveAction = Key.key("nodes", "cancel_town_leave")
 
         fun canLeave(player: Player, resident: Resident, town: Town): Boolean {
-            if (TestTownSelection.isEnabled()) {
-                Message.error(player, "You cannot leave during test town selection; use /town join <town> to switch sides")
-                return false
-            }
             if (town.leader == resident) {
                 Message.error(player, "You must transfer leadership before leaving the town")
                 return false
             }
             // Warzones are independent weekday activities, so they must not apply the global-war membership lock.
-            if (!Nodes.config.canLeaveTownDuringWar && FlagWar.enabled && !Warzone.hasActiveZones()) {
+            if (!TestTownSelection.isEnabled() && !Nodes.config.canLeaveTownDuringWar && FlagWar.enabled && !Warzone.hasActiveZones()) {
                 Message.error(player, "Cannot leave your town during war")
                 return false
             }
@@ -401,6 +401,10 @@ class TownKickCommand : NodesCommand("kick") {
         val playerArg = ArgumentResident.create("player-name")
 
         addSyntax({ player, resident, town, context ->
+            if (TestTownSelection.isEnabled()) {
+                Message.error(player, "Kicking is disabled during test town selection")
+                return@addSyntax
+            }
             if (!requireTownStaff(player, resident, town, "Only leaders and officers can kick players")) return@addSyntax
 
             // get other resident

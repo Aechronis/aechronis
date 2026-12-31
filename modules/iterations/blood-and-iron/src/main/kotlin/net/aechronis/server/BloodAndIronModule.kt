@@ -63,6 +63,16 @@ import java.net.URI
 
 private const val MAX_HEALTH = 40.0
 
+/** The two towns in [value] ("TownA,TownB"), or null if it is unset. Anything else is a setup mistake and stops the start. */
+internal fun parseTestTowns(value: String?): Pair<String, String>? {
+    if (value.isNullOrBlank()) return null
+    val towns = value.split(',').map { it.trim() }
+    require(towns.size == 2 && towns.none { it.isEmpty() } && !towns[0].equals(towns[1], ignoreCase = true)) {
+        "TEST_TOWNS must name two different towns, like TownA,TownB, but is \"$value\""
+    }
+    return towns[0] to towns[1]
+}
+
 /** Blood and Iron items and resource pack. */
 class BloodAndIronModule : AechronisModule {
     override val id = "blood-and-iron"
@@ -94,12 +104,24 @@ class BloodAndIronModule : AechronisModule {
         CombatModule.configure(CombatConfig(enchants = enchantStrengths))
         Item.registerItems(*(Armor.all + weapons + bandage + SiegeEngines.all).toTypedArray())
         GunHandSkins.crewArms = true
-        NodesModule.configure(
+        val nodesConfig =
             NodesConfig(
                 activeBuildings = Factories.list,
                 activeBuildingDurationMs = Factories.DURATION_MS,
                 defaultRespawnPoint = context.spawnPoint,
-            ),
+            )
+        val testTowns = parseTestTowns(System.getenv("TEST_TOWNS"))
+        NodesModule.configure(
+            if (testTowns == null) {
+                nodesConfig
+            } else {
+                nodesConfig.copy(
+                    townLeaveJoinCooldown = 60_000,
+                    testTownSelectionEnabled = true,
+                    testTownRedName = testTowns.first,
+                    testTownBlueName = testTowns.second,
+                )
+            },
         )
         KillShopModule.configure(ShopConfig(shopItems = ShopCatalog.items))
     }
