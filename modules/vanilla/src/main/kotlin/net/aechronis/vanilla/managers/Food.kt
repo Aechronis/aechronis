@@ -19,6 +19,7 @@ object Food {
     val foodItems = mutableMapOf<Material, FoodItem>()
     private val exhaustion = ConcurrentHashMap<UUID, Float>()
     private val tickTimer = ConcurrentHashMap<UUID, Int>()
+    private const val REGEN_TICKS = 200 // half a heart every 10 seconds
     private val STARVE: RegistryKey<DamageType> = DamageType.STARVE
 
     fun init() {
@@ -61,7 +62,7 @@ object Food {
         tickTimer.remove(player.uuid)
     }
 
-    // Vanilla FoodData.tick, run every game tick.
+    // Vanilla FoodData.tick with slow regeneration and no saturation boost, run every game tick.
     private fun tick() {
         for (player in MinecraftServer.getConnectionManager().onlinePlayers) {
             if (player.gameMode == GameMode.CREATIVE || player.gameMode == GameMode.SPECTATOR) continue
@@ -80,16 +81,8 @@ object Food {
             }
             var timer = (tickTimer[player.uuid] ?: 0) + 1
             when {
-                hurt && food >= 20 && player.foodSaturation > 0f -> {
-                    if (timer >= 10) {
-                        val spent = minOf(player.foodSaturation, 6f)
-                        player.health = (player.health + spent / 6f).coerceAtMost(maxHealth)
-                        addExhaustion(player, spent)
-                        timer = 0
-                    }
-                }
                 hurt -> {
-                    if (timer >= 80) {
+                    if (timer >= REGEN_TICKS) {
                         player.health = (player.health + 1f).coerceAtMost(maxHealth)
                         addExhaustion(player, 6f)
                         timer = 0
