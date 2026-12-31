@@ -11,6 +11,9 @@ enum class AmmoTypes {
     EXPLOSIVE, // anti tank ammo
     MISSILE, // some vehicle ammos e.g. jet, hele
     BOMB, // other vehicle type
+    ARROW, // bows and thrown weapons
+    MELEE,
+    SIEGE, // siege engine shots and ram swings
 }
 
 class Ammo(

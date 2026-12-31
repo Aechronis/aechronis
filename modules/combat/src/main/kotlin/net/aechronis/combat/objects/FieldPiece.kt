@@ -4,6 +4,7 @@ import net.aechronis.combat.constants.Tags
 import net.aechronis.combat.listeners.KeyPressListener
 import net.aechronis.combat.utils.rotatePoint
 import net.kyori.adventure.text.Component
+import net.minestom.server.coordinate.BlockVec
 import net.minestom.server.coordinate.Point
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
@@ -11,6 +12,8 @@ import net.minestom.server.entity.Entity
 import net.minestom.server.entity.EntityType
 import net.minestom.server.entity.Player
 import net.minestom.server.instance.Instance
+import net.minestom.server.instance.block.Block
+import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
@@ -73,6 +76,17 @@ open class FieldPiece(
         }
     }
 
+    // The operator's own hitbox is empty while their stand-in occupies the station.
+    private val operatorBox =
+        Hitbox(
+            listOf(
+                HitboxPart(
+                    Vec(0.0, EntityType.PLAYER.height() / 2, 0.0),
+                    Vec(EntityType.PLAYER.width() / 2, EntityType.PLAYER.height() / 2, EntityType.PLAYER.width() / 2),
+                ),
+            ),
+        )
+
     private val aimInputs = HashMap<Player, Long>()
     private val aimBlockedUntil = HashMap<Player, Long>()
 
@@ -131,6 +145,62 @@ open class FieldPiece(
         super.onTick(player)
     }
 
+    /**
+     * Neither the hull nor the way from it to the operator's station may reach into a wall, or boarding would lead
+     * through it. Ground that is one block higher is fine, but not a fence, which nobody can jump.
+     */
+    override fun canPlaceAt(
+        instance: Instance,
+        pos: Pos,
+    ): Boolean {
+        if (!super.canPlaceAt(instance, pos)) return false
+        val position = pos.add(0.0, hitbox.getGroundOffset(), 0.0).withPitch(0f)
+        val hull = obstacles(instance, hitbox, position)
+        if (hull.any { it.y() > pos.y || isTall(instance, it) }) return false
+        val station = rotatePoint(seats.first { it.role.drives }.offset, pos.yaw, 0f, 0f)
+        val steps = ceil(station.length() / EntityType.PLAYER.width()).toInt()
+        return (0..steps).all { step ->
+            val share = step.toDouble() / steps.coerceAtLeast(1)
+            val feet = Pos(position.x + station.x * share, pos.y, position.z + station.z * share)
+            val inTheWay = obstacles(instance, operatorBox, feet)
+            inTheWay.isEmpty() ||
+                (inTheWay.none { isTall(instance, it) } && obstacles(instance, operatorBox, feet.add(0.0, 1.0, 0.0)).isEmpty())
+        }
+    }
+
+    /** A wall can grow back through a piece in a breach, and crew on one side must not come out on the other. */
+    override fun canReach(
+        player: Player,
+        entity: Entity,
+        seat: VehicleSeat,
+    ): Boolean {
+        val from = VehicleRegistry.ride(player)?.let { station(entity, it.definition) } ?: player.position
+        return isClearPath(entity.instance ?: return false, player, from, station(entity, seat))
+    }
+
+    private fun station(
+        entity: Entity,
+        seat: VehicleSeat,
+    ): Pos = entity.position.add(rotatePoint(seat.offset, entity.position.yaw, 0f, 0f))
+
+    private fun isTall(
+        instance: Instance,
+        position: BlockVec,
+    ): Boolean {
+        val block = loadedBlock(instance, position.blockX(), position.blockY(), position.blockZ()) ?: return true
+        return collisionTop(block) > 1.0
+    }
+
+    private fun collisionTop(block: Block): Double =
+        block
+            .registry()!!
+            .collisionShape()
+            .relativeEnd()
+            .y()
+
+    /** Blocks per tick when pushed or pulled; 0 also stops it from turning. */
+    protected open fun moveSpeed(entity: Entity): Double = moveSpeed
+
     private fun move(
         player: Player,
         entity: Entity,
@@ -138,29 +208,28 @@ open class FieldPiece(
         val input = KeyPressListener.playerInputEvent[player] ?: return
         val forward = (if (input.isHoldingForwardKey) 1 else 0) - (if (input.isHoldingBackwardKey) 1 else 0)
         val turn = (if (input.isHoldingRightKey) 1 else 0) - (if (input.isHoldingLeftKey) 1 else 0)
-        if (forward == 0 && turn == 0) return
+        if ((forward == 0 && turn == 0) || moveSpeed(entity) <= 0.0) return
         val instance = entity.instance ?: return
         val position = entity.position
         val yaw = position.yaw + turn * turnSpeed
-        val movement = rotatePoint(Vec(0.0, 0.0, forward * moveSpeed), yaw, 0f, 0f)
-        val candidate = position.add(movement).withView(yaw, 0f)
-        val operator = candidate.add(rotatePoint(seats.first { it.role.drives }.offset, yaw, 0f, 0f))
-        // The operator's own hitbox is empty while their stand-in occupies the station.
-        val operatorBox =
-            Hitbox(
-                listOf(
-                    HitboxPart(
-                        Vec(0.0, EntityType.PLAYER.height() / 2, 0.0),
-                        Vec(EntityType.PLAYER.width() / 2, EntityType.PLAYER.height() / 2, EntityType.PLAYER.width() / 2),
-                    ),
-                ),
-            )
-        // Both the carriage and operator need solid footing; do not roll over a ledge.
-        val corners = hitbox.getWorldCorners(candidate, yaw, 0f, 0f).flatten()
-        val groundY = candidate.y - hitbox.getGroundOffset()
-        if (corners.any { !hasFooting(instance, it.x, groundY, it.z) }) return
-        if (!hasFooting(instance, operator.x, operator.y, operator.z)) return
-        if (blocked(instance, hitbox, candidate) || blocked(instance, operatorBox, operator.withYaw(0f))) return
+        val movement = rotatePoint(Vec(0.0, 0.0, forward * moveSpeed(entity)), yaw, 0f, 0f)
+        val flatCandidate = position.add(movement).withView(yaw, 0f)
+        val station = flatCandidate.add(rotatePoint(seats.first { it.role.drives }.offset, yaw, 0f, 0f))
+        // Ride on the highest ground under the hull and the operator, so neither ends up inside it.
+        val from = position.y - hitbox.getGroundOffset()
+        var ground = Double.NEGATIVE_INFINITY
+        for (point in footprint(flatCandidate, yaw, station)) {
+            ground = maxOf(ground, groundAt(instance, point.x(), point.z(), from) ?: return)
+        }
+        val candidate = flatCandidate.withY(ground + hitbox.getGroundOffset())
+        val operator = station.withY(station.y + candidate.y - position.y)
+        val obstacles = obstacles(instance, hitbox, candidate) + obstacles(instance, operatorBox, operator.withYaw(0f))
+        if (obstacles.isNotEmpty()) {
+            // Blocks can regrow around a piece, which may then leave them but not enter any others.
+            val current = position.add(rotatePoint(seats.first { it.role.drives }.offset, position.yaw, 0f, 0f)).withYaw(0f)
+            val surrounding = obstacles(instance, hitbox, position) + obstacles(instance, operatorBox, current)
+            if (!surrounding.containsAll(obstacles)) return
+        }
         if (VehicleRegistry.all().any { runtime ->
                 runtime.entity !== entity &&
                     runtime.entity.instance === instance &&
@@ -172,14 +241,42 @@ open class FieldPiece(
         entity.teleport(candidate)
     }
 
-    private fun hasFooting(
+    /** Points at most half a block apart under every hitbox part that touches the ground and under the operator, whose feet are at [station]. */
+    private fun footprint(
+        position: Pos,
+        yaw: Float,
+        station: Pos,
+    ): List<Point> {
+        val hull =
+            hitbox.parts.filter { it.offset.y - it.size.y <= hitbox.getBottomOffset() + GROUND_EPSILON }.flatMap { part ->
+                val nx = ceil(part.size.x * 4).toInt().coerceAtLeast(1)
+                val nz = ceil(part.size.z * 4).toInt().coerceAtLeast(1)
+                (0..nx).flatMap { i ->
+                    (0..nz).map { j ->
+                        val local = part.offset.add(-part.size.x + 2 * part.size.x * i / nx, 0.0, -part.size.z + 2 * part.size.z * j / nz)
+                        position.add(rotatePoint(local, yaw, 0f, 0f))
+                    }
+                }
+            }
+        val half = EntityType.PLAYER.width() / 2
+        return hull + listOf(-half, half).flatMap { x -> listOf(-half, half).map { z -> station.add(x, 0.0, z) } }
+    }
+
+    /** The top of the ground at (x, z), up to one block above [from] and [MAX_STEP_DOWN] below, or null. */
+    private fun groundAt(
         instance: Instance,
         x: Double,
-        y: Double,
         z: Double,
-    ): Boolean {
-        val point = Pos(x, y - 0.01, z)
-        return instance.isChunkLoaded(point) && instance.getBlock(point).solid()
+        from: Double,
+    ): Double? {
+        val base = floor(from + GROUND_EPSILON).toInt()
+        for (y in base + 1 downTo base - MAX_STEP_DOWN) {
+            val block = loadedBlock(instance, floor(x).toInt(), y, floor(z).toInt()) ?: return null
+            if (!block.solid()) continue
+            val top = y + collisionTop(block)
+            if (top <= from + 1.0 + GROUND_EPSILON) return top
+        }
+        return null
     }
 
     private fun overlaps(
@@ -199,32 +296,38 @@ open class FieldPiece(
             other.vehicle.hitboxRoll(other.entity),
         )
 
-    private fun blocked(
+    /** The solid or unloaded blocks that [box] would be inside. */
+    private fun obstacles(
         instance: Instance,
         box: Hitbox,
         position: Pos,
-    ): Boolean {
+    ): Set<BlockVec> {
         val corners = box.getWorldCorners(position, position.yaw, 0f, 0f).flatten()
-        if (corners.isEmpty()) return false
+        val obstacles = HashSet<BlockVec>()
+        if (corners.isEmpty()) return obstacles
         val blockBox = Hitbox(listOf(HitboxPart(Vec.ZERO, Vec(0.499))))
         for (x in floor(corners.minOf { it.x }).toInt()..floor(corners.maxOf { it.x }).toInt()) {
             for (y in floor(corners.minOf { it.y }).toInt()..floor(corners.maxOf { it.y }).toInt()) {
                 for (z in floor(corners.minOf { it.z }).toInt()..floor(corners.maxOf { it.z }).toInt()) {
                     val blockPos = Pos(x + 0.5, y + 0.5, z + 0.5)
-                    if (!instance.isChunkLoaded(blockPos)) return true
-                    if (instance.getBlock(x, y, z).solid() &&
-                        box.intersects(blockBox, position, position.yaw, 0f, 0f, blockPos, 0f, 0f, 0f)
+                    if (!instance.isChunkLoaded(blockPos) ||
+                        (
+                            instance.getBlock(x, y, z).solid() &&
+                                box.intersects(blockBox, position, position.yaw, 0f, 0f, blockPos, 0f, 0f, 0f)
+                        )
                     ) {
-                        return true
+                        obstacles += BlockVec(x, y, z)
                     }
                 }
             }
         }
-        return false
+        return obstacles
     }
 
     private companion object {
         const val AIM_HOLD_MILLIS = 300L
         const val MOUNT_AIM_COOLDOWN_MILLIS = 500L
+        const val MAX_STEP_DOWN = 4
+        const val GROUND_EPSILON = 1.0e-6
     }
 }

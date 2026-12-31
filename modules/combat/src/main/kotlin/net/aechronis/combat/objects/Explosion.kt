@@ -31,6 +31,7 @@ import net.minestom.server.instance.block.Block
 import net.minestom.server.network.packet.server.play.ParticlePacket
 import net.minestom.server.particle.Particle
 import net.minestom.server.registry.RegistryKey
+import net.minestom.server.utils.Direction
 import kotlin.random.Random
 
 private const val SMOKE_SAMPLE_INTERVAL = 8
@@ -50,6 +51,10 @@ class Explosion private constructor(
     private val validTargets: Set<Entity>? = null,
     /** Caps how many blocks the blast breaks, keeping the ones closest to [pos]. */
     private val maxBlocks: Int = Int.MAX_VALUE,
+    /** Damage to vehicles when it differs from [damage]. */
+    private val vehicleDamage: Float = damage,
+    /** When set, the blast breaks exactly these blocks instead of a sphere. */
+    private val shape: Set<BlockVec>? = null,
 ) {
     constructor(
         instance: Instance,
@@ -79,7 +84,9 @@ class Explosion private constructor(
         MinecraftServer.getGlobalEventHandler().call(event)
         run explosion@{
             if (event.isCancelled) return@explosion
-            if (damage > 0f) applyDamage(blast.affectedBlocks - event.protectedBlocks)
+            val protectedBlocks = event.protectedBlocks.toMutableSet()
+            event.protectedBlocks.forEach { block -> blast.originalBlocks[block]?.let { otherHalf(block, it) }?.let(protectedBlocks::add) }
+            if (damage > 0f || vehicleDamage > 0f) applyDamage(blast.affectedBlocks - protectedBlocks)
 
             var smokeSampleIndex = 0
 
@@ -116,7 +123,7 @@ class Explosion private constructor(
                 // First pass: destroy the blocks affected by the explosion. Protected
                 // blocks are excluded from this snapshot and therefore remain intact.
                 blast.affectedBlocks.forEach { block ->
-                    if (block in event.protectedBlocks) return@forEach
+                    if (block in protectedBlocks) return@forEach
                     val original = requireNotNull(blast.originalBlocks[block])
                     BlockRestoreManager.temporarilyReplace(instance, block, original, Block.AIR)
                     replaced[block] = LoggedBlockChange(block, original, Block.AIR)
@@ -124,7 +131,7 @@ class Explosion private constructor(
 
                 // Second pass: place the fire positions selected during the snapshot pass.
                 blast.firePositions.forEach { block ->
-                    if (block in event.protectedBlocks) return@forEach
+                    if (block in protectedBlocks) return@forEach
                     val original = requireNotNull(blast.originalBlocks[block])
                     BlockRestoreManager.temporarilyReplace(instance, block, original, Block.FIRE)
                     replaced[block] = LoggedBlockChange(block, original, Block.FIRE)
@@ -146,10 +153,26 @@ class Explosion private constructor(
         )
     }
 
+    /** Where the other half of a door, bed or tall plant is. */
+    private fun otherHalf(
+        position: BlockVec,
+        block: Block,
+    ): BlockVec? {
+        when (block.getProperty("half")) {
+            "lower" -> return position.add(0, 1, 0)
+            "upper" -> return position.add(0, -1, 0)
+        }
+        val part = block.getProperty("part") ?: return null
+        val toHead = Direction.valueOf(block.getProperty("facing")?.uppercase() ?: return null)
+        val sign = if (part == "foot") 1 else -1
+        return position.add(toHead.normalX() * sign, 0, toHead.normalZ() * sign)
+    }
+
     private fun collectBlastBlocks(): BlastBlocks {
         val radiusSquared = radius * radius
         val positions = mutableListOf<Pos>()
         val blocks = LinkedHashMap<BlockVec, Block>()
+        shape?.filter { instance.isChunkLoaded(it.blockX() shr 4, it.blockZ() shr 4) }?.forEach { blocks[it] = instance.getBlock(it) }
 
         for (x in -radius..radius) {
             val xSquared = x * x
@@ -163,7 +186,7 @@ class Explosion private constructor(
                     if (!instance.isChunkLoaded(block.blockX() shr 4, block.blockZ() shr 4)) continue
 
                     positions.add(p)
-                    blocks.putIfAbsent(block, instance.getBlock(block))
+                    if (shape == null) blocks.putIfAbsent(block, instance.getBlock(block))
                 }
             }
         }
@@ -175,6 +198,15 @@ class Explosion private constructor(
                 .sortedBy { distanceToBlock(it, pos) }
                 .take(maxBlocks)
                 .toCollection(LinkedHashSet())
+        // Left behind, a half could be mined for the whole item, and the other half regrows.
+        affectedBlocks.toList().forEach { block ->
+            val other = otherHalf(block, requireNotNull(blocks[block])) ?: return@forEach
+            if (!instance.isChunkLoaded(other.blockX() shr 4, other.blockZ() shr 4)) return@forEach
+            val otherBlock = blocks[other] ?: instance.getBlock(other)
+            if (!otherBlock.compare(requireNotNull(blocks[block]))) return@forEach
+            blocks[other] = otherBlock
+            affectedBlocks += other
+        }
         val changes =
             affectedBlocks
                 .map { block ->
@@ -228,7 +260,7 @@ class Explosion private constructor(
                     vehiclePosition.pitch,
                     vehicle.hitboxRoll(entity),
                 )
-            val blastDamage = damageAtDistance(damage, radius, distance)
+            val blastDamage = damageAtDistance(vehicleDamage, radius, distance)
             if (blastDamage > 0f) vehicle.takeDamage(entity, ammoType, blastDamage, source, weapon)
         }
 
@@ -332,6 +364,32 @@ class Explosion private constructor(
             weapon: Component?,
             ammoType: AmmoTypes?,
         ): Explosion = Explosion(instance, pos, radius, fire, damage, source, weapon, ammoType, true)
+
+        /** A siege engine's hit: breaks only [blocks] and hurts vehicles by [vehicleDamage]. */
+        internal fun siege(
+            instance: Instance,
+            pos: Pos,
+            radius: Int,
+            damage: Float,
+            source: Player?,
+            weapon: Component?,
+            ammoType: AmmoTypes?,
+            vehicleDamage: Float,
+            blocks: Set<BlockVec>,
+        ): Explosion =
+            Explosion(
+                instance,
+                pos,
+                radius,
+                0.0,
+                damage,
+                source,
+                weapon,
+                ammoType,
+                true,
+                vehicleDamage = vehicleDamage,
+                shape = blocks,
+            )
 
         /** A blast credited to an AI [attacker] that only hurts [validTargets] and leaves blocks intact. */
         fun againstTargets(

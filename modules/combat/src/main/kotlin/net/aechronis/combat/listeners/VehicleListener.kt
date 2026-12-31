@@ -3,6 +3,7 @@ package net.aechronis.combat.listeners
 import net.aechronis.combat.Combat
 import net.aechronis.combat.objects.Boat
 import net.aechronis.combat.objects.Item
+import net.aechronis.combat.objects.Melee
 import net.aechronis.combat.objects.SelfInvisibility
 import net.aechronis.combat.objects.TurretScope
 import net.aechronis.combat.objects.Vehicle
@@ -79,6 +80,8 @@ object VehicleListener {
         Vehicle.reconcileOccupant(player)
         if (VehicleRegistry.ride(player) != null) return
         val target = lookedAtVehicle(player) ?: return
+        // MeleeListener turns this swing into a hit on the crewed vehicle.
+        if (Melee.of(player.itemInMainHand) != null && VehicleRegistry.ridesOf(target.entity).isNotEmpty()) return
         target.vehicle.pickUp(player, target.entity)
     }
 
@@ -88,7 +91,7 @@ object VehicleListener {
         return true
     }
 
-    private fun lookedAtVehicle(player: Player): VehicleTarget? {
+    internal fun lookedAtVehicle(player: Player): VehicleTarget? {
         val instance = player.instance ?: return null
         val eye = player.position.add(0.0, player.eyeHeight, 0.0)
         // A shulker may intercept the client's click. Selection still uses the original

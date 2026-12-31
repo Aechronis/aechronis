@@ -12,6 +12,7 @@ import net.minestom.server.entity.Player
 import net.minestom.server.instance.Instance
 import net.minestom.server.particle.Particle
 import kotlin.Throwable
+import kotlin.math.roundToInt
 
 /**
  * Slowly movable artillery operated while standing behind the carriage.
@@ -20,6 +21,10 @@ import kotlin.Throwable
  * where the crosshair marks the direction the shell leaves the muzzle. Barrel models share the
  * carriage origin; [barrelTipOffset] and [sightOffset] are measured in world units from that origin
  * and follow the barrel's traverse and elevation.
+ * With an [operatorEye], an offset from the barrel, the operator walks round with the barrel and looks along it.
+ * [operatorArms] are the operator's own arms, moving like [barrelParts] and shown to them in first person.
+ * [emptyBodyModel] replaces the body while no round is loaded; [barrelParts] move as the cannon reloads.
+ * With [partsOnCarriage] neither parts nor arms follow the aim. With a [throwing], a shot is thrown by those parts.
  */
 class Cannon(
     name: String,
@@ -29,6 +34,8 @@ class Cannon(
     model: String = "${Tags.NAMESPACE}:$name",
     bodyModel: String = "$model-body",
     val barrelModel: String = "$model-barrel",
+    val emptyBodyModel: String = bodyModel,
+    val barrelParts: List<BarrelPart> = emptyList(),
     scale: Double,
     hitbox: Hitbox,
     health: Health,
@@ -39,6 +46,8 @@ class Cannon(
     val projectileModel: String = "$model-shell",
     val projectileName: Component = Component.text("Cannon"),
     val projectileSpeed: Double = 4.0,
+    /** Downward speed gained each tick, in blocks per tick. */
+    val projectileGravity: Double = 0.05,
     val projectileExplosionRadius: Int = 4,
     val projectileExplosionFire: Double = 0.1,
     val projectileExplosionDamage: Float = 20f,
@@ -73,6 +82,13 @@ class Cannon(
     collisionHitbox: ShulkerHitbox = ShulkerHitbox.fromHitbox(hitbox),
     // On a line parallel to the bore, so the crosshair marks the firing direction.
     val sightOffset: Vec = Vec(barrelTipOffset.x, barrelTipOffset.y + 0.25, 0.0),
+    val operatorEye: Vec? = null,
+    val operatorArms: List<BarrelPart> = emptyList(),
+    /** Pitch at which the operator's figure works on parts that stay on the carriage, for the same input as a part's pose. */
+    val operatorPitch: (reloaded: Double, aim: Double) -> Float = { _, _ -> 0f },
+    val partsOnCarriage: Boolean = false,
+    val throwing: Throw? = null,
+    siege: SiegeImpact? = null,
 ) : FieldPiece(
         name = name,
         itemName = itemName,
@@ -94,6 +110,13 @@ class Cannon(
     ArmedVehicle {
     private data class CannonRuntime(
         val barrel: Entity,
+        var showsLoaded: Boolean = true,
+        var parts: BarrelParts? = null,
+        var arms: BarrelParts? = null,
+        /** The operator's own torso and legs, for when they look down. */
+        var figure: BarrelParts? = null,
+        /** Ticks since the throw began, until its projectile leaves. */
+        var throwTicks: Int? = null,
     )
 
     private val runtimes = HashMap<Entity, CannonRuntime>()
@@ -113,6 +136,8 @@ class Cannon(
             trailSpacing = projectileTrailSpacing,
             trailMaxParticles = projectileTrailMaxParticles,
             maxRange = projectileMaxRange,
+            siege = siege,
+            gravity = projectileGravity,
         )
 
     init {
@@ -150,6 +175,10 @@ class Cannon(
                 barrelModel,
                 scale,
             )
+            if (barrelParts.isNotEmpty()) {
+                runtimes.getValue(body).parts =
+                    BarrelParts(barrelParts, body, partsPosition(body, barrel.position), scale, throwTicks = throwing?.ticks ?: 0)
+            }
             return body
         } catch (failure: Throwable) {
             runCatching { removeRuntimeEntity(body) }.onFailure(failure::addSuppressed)
@@ -163,19 +192,153 @@ class Cannon(
         val runtime = runtimes[entity] ?: return
         val barrel = runtime.barrel
         val pos = entity.position
-        val barrelPos = aiming.step(pos, barrel.position, player.position)
+        val view =
+            when {
+                throwing == null -> player.position
+                // The parts already move for one elevation once a throw has begun.
+                runtime.throwTicks != null -> player.position.withPitch(barrel.position.pitch)
+                // A level view aims at the lowest elevation, so that looking up from there raises it at once.
+                else -> player.position.withPitch(player.position.pitch + maxPitch)
+            }
+        val barrelPos = aiming.step(pos, barrel.position, view)
         barrel.teleport(barrelPos)
+        val partsPos = partsPosition(entity, barrelPos)
+        runtime.parts?.follow(partsPos)
+        if (operatorArms.isNotEmpty()) {
+            val arms =
+                runtime.arms ?: BarrelParts(
+                    operatorArms,
+                    entity,
+                    partsPos,
+                    PLAYER_MODEL_SCALE,
+                    // Without an eye of their own the operator looks from their station.
+                    operatorEye ?: seats.first { it.role.usesWeapon }.offset.add(0.0, player.eyeHeight, 0.0),
+                    player,
+                    throwing?.ticks ?: 0,
+                ).also { runtime.arms = it }
+            arms.follow(partsPos)
+            val eye = operatorEye?.let { barrelPoint(entity, it) } ?: getSeatWorldPos(entity, 0).add(0.0, player.eyeHeight, 0.0)
+            val figurePos = eye.asPos().withView(partsPos.yaw, 0f)
+            val figure =
+                runtime.figure ?: BarrelParts(
+                    listOf(OPERATOR_BODY),
+                    entity,
+                    figurePos,
+                    PLAYER_MODEL_SCALE,
+                    viewer = player,
+                ).also { runtime.figure = it }
+            figure.follow(figurePos)
+            figure.update(1.0, 0.0)
+        }
 
         // fire
         val inputEvent = KeyPressListener.playerInputEvent[player]
-        if (inputEvent?.isHoldingJumpKey == true) {
-            fire(player, entity, pos, barrelPos.yaw, barrelPos.pitch)
+        val thrownFor = runtime.throwTicks?.plus(1)
+        if (thrownFor != null) {
+            runtime.throwTicks = thrownFor
+            if (thrownFor >= requireNotNull(throwing).launchTick) {
+                runtime.throwTicks = null
+                fire(player, entity, pos, barrelPos.yaw, barrelPos.pitch)
+            }
+        } else if (inputEvent?.isHoldingJumpKey == true) {
+            if (throwing == null) {
+                fire(player, entity, pos, barrelPos.yaw, barrelPos.pitch)
+            } else if (hasReadyAmmo(player, entity)) {
+                runtime.throwTicks = 0
+                runtime.parts?.startThrow()
+                runtime.arms?.startThrow()
+            }
         }
+        showLoaded(entity, aim = ((maxPitch - barrelPos.pitch) / (maxPitch - minPitch)).toDouble())
     }
 
-    override fun sightEye(entity: Entity): Point? =
+    override fun onExit(player: Player) {
+        driverEntity(player)?.let { entity ->
+            val runtime = runtimes[entity] ?: return@let
+            runtime.arms?.remove()
+            runtime.arms = null
+            runtime.figure?.remove()
+            runtime.figure = null
+            // A round still in the sling stays loaded.
+            if (runtime.throwTicks != null) runtime.parts?.stopThrow()
+            runtime.throwTicks = null
+        }
+        super.onExit(player)
+    }
+
+    // A vehicle can be placed or restored empty.
+    override fun onUnoccupiedTick(entity: Entity) = showLoaded(entity, aim = 1.0)
+
+    private fun showLoaded(
+        entity: Entity,
+        aim: Double,
+    ) {
+        val runtime = runtimes[entity] ?: return
+        val loaded = (getAmmo(entity) ?: return) > 0
+        val reloaded = if (loaded) 1.0 else reloadProgress(entity)
+        val partsAim = if (throwing == null) 0.0 else aim
+        runtime.parts?.update(reloaded, partsAim)
+        runtime.arms?.update(reloaded, partsAim)
+        if (operatorArms.isNotEmpty()) {
+            VehicleRegistry.driverOf(entity)?.standIn?.raiseArms(heaving = reloaded > 0.0 && reloaded < 1.0)
+        }
+        if (runtime.showsLoaded == loaded) return
+        runtime.showsLoaded = loaded
+        entity.showModel(if (loaded) model else emptyBodyModel)
+    }
+
+    private fun reloadProgress(entity: Entity): Double {
+        val startedAt = VehicleRegistry.runtime(entity)?.magazine?.reloadStartedAt ?: return 0.0
+        return ((System.currentTimeMillis() - startedAt).toDouble() / reloadTime.coerceAtLeast(1)).coerceIn(0.0, 1.0)
+    }
+
+    override fun sightEye(entity: Entity): Point? = barrelPoint(entity, sightOffset)
+
+    /** A thrown shot leaves far above the operator's view, so show how far up it is aimed. */
+    override fun crewTelemetry(player: Player): String? {
+        if (throwing == null) return null
+        val barrel = driverEntity(player)?.let { runtimes[it] }?.barrel ?: return null
+        return "Aim: ${-barrel.position.pitch.roundToInt()}°"
+    }
+
+    override fun cameraEye(
+        player: Player,
+        entity: Entity,
+    ): Point? = super.cameraEye(player, entity) ?: operatorEye?.let { barrelPoint(entity, it) }
+
+    override fun standInFacing(
+        player: Player,
+        entity: Entity,
+    ): Pos? =
+        when {
+            operatorEye != null -> runtimes[entity]?.barrel?.position
+            operatorArms.isNotEmpty() ->
+                runtimes[entity]?.parts?.takeIf { it.reloaded.isFinite() }.let {
+                    entity.position.withPitch(if (it == null) 0f else operatorPitch(it.reloaded, it.aim))
+                }
+            else -> null
+        }
+
+    override fun getSeatWorldPos(
+        entity: Entity,
+        seatIndex: Int,
+    ): Pos {
+        val barrel = runtimes[entity]?.barrel?.position
+        if (operatorEye == null || barrel == null) return super.getSeatWorldPos(entity, seatIndex)
+        return entity.position.add(rotatePoint(seats[seatIndex].offset, barrel.yaw, 0f, 0f))
+    }
+
+    private fun partsPosition(
+        entity: Entity,
+        barrel: Pos,
+    ): Pos = if (partsOnCarriage) entity.position.withPitch(0f) else barrel
+
+    private fun barrelPoint(
+        entity: Entity,
+        offset: Vec,
+    ): Point? =
         runtimes[entity]?.barrel?.position?.let { barrel ->
-            entity.position.add(rotatePoint(sightOffset, barrel.yaw, barrel.pitch, 0f))
+            entity.position.add(rotatePoint(offset, barrel.yaw, barrel.pitch, 0f))
         }
 
     private fun fire(
@@ -194,9 +357,26 @@ class Cannon(
 
     override fun cleanupRuntime(entity: Entity) {
         try {
-            runtimes.remove(entity)?.let { removeWeaponDisplays(it.barrel) }
+            runtimes.remove(entity)?.let {
+                try {
+                    it.parts?.remove()
+                    it.arms?.remove()
+                    it.figure?.remove()
+                } finally {
+                    removeWeaponDisplays(it.barrel)
+                }
+            }
         } finally {
             super.cleanupRuntime(entity)
         }
+    }
+
+    private companion object {
+        /** A player model's pixels are this much smaller than an item model's. */
+        const val PLAYER_MODEL_SCALE = 0.9375
+
+        /** Its middle is 12 pixels above the feet, and it stands back so that the eyes look down its front. */
+        val OPERATOR_BODY =
+            BarrelPart("aechronis:crew-body") { _, _ -> BarrelPart.Pose(Vec(0.0, 12 * PLAYER_MODEL_SCALE / 16 - 1.62, -0.36)) }
     }
 }

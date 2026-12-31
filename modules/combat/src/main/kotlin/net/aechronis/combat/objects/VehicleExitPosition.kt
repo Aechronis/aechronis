@@ -1,5 +1,6 @@
 package net.aechronis.combat.objects
 
+import net.aechronis.combat.utils.Ray
 import net.aechronis.combat.utils.rotatePoint
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
@@ -12,8 +13,19 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.sin
 
+/** Whether no block is between the eyes of [player] when standing at [from] and at [to]. */
+internal fun isClearPath(
+    instance: Instance,
+    player: Player,
+    from: Pos,
+    to: Pos,
+): Boolean = Ray(from.add(0.0, player.eyeHeight, 0.0), to.sub(from).asVec()).firstBlock(instance) == null
+
 /** Physical dismount placement, independent of crew-session teardown. */
 internal object VehicleExitPosition {
+    /** Rounding can put feet that rest on a surface just below it, which counts as inside the block. */
+    private const val FOOT_CLEARANCE = 0.001
+
     /** Prefer a nearby physical deck surface before the hull-wide fallback. */
     fun move(
         player: Player,
@@ -23,14 +35,21 @@ internal object VehicleExitPosition {
         stationPosition: () -> Pos,
     ) {
         val instance = entity.instance ?: return
+        val station = stationPosition().add(0.0, FOOT_CLEARANCE, 0.0)
         definition.exitOffset?.let { offset ->
-            val position = entity.position.add(rotatePoint(offset, entity.position.yaw, entity.position.pitch, vehicle.hitboxRoll(entity)))
-            if (isSafeExitPosition(player, position, instance)) {
-                player.teleport(position.withView(player.position.yaw, player.position.pitch))
-                return
+            // A wall can block the seat's own side, so try where the rest of the crew gets off too.
+            val others = vehicle.seats.mapNotNull { it.exitOffset }.sortedBy { it.distanceSquared(offset) }
+            for (exit in listOf(offset) + others) {
+                val position =
+                    entity.position
+                        .add(rotatePoint(exit, entity.position.yaw, entity.position.pitch, vehicle.hitboxRoll(entity)))
+                        .add(0.0, FOOT_CLEARANCE, 0.0)
+                if (isSafeExitPosition(player, position, instance) && isClearPath(instance, player, station, position)) {
+                    player.teleport(position.withView(player.position.yaw, player.position.pitch))
+                    return
+                }
             }
         }
-        val station = stationPosition()
         // Standing crew step off where their stand-in figure was shown.
         if (definition.standing && isSafeExitPosition(player, station, instance)) {
             player.teleport(station.withView(player.position.yaw, player.position.pitch))
@@ -50,7 +69,7 @@ internal object VehicleExitPosition {
                     val zRadius = ((box.max.z - box.min.z) / 2 - clearance).coerceAtLeast(0.0)
                     Pos(
                         station.x.coerceIn(centerX - xRadius, centerX + xRadius),
-                        box.max.y + 0.001,
+                        box.max.y + FOOT_CLEARANCE,
                         station.z.coerceIn(centerZ - zRadius, centerZ + zRadius),
                         player.position.yaw,
                         player.position.pitch,
@@ -63,6 +82,7 @@ internal object VehicleExitPosition {
         val safe =
             candidates.firstOrNull { candidate ->
                 isSafeExitPosition(player, candidate, instance) &&
+                    isClearPath(instance, player, station, candidate) &&
                     vehicle.hitbox.resolveCollision(
                         entity.position,
                         entity.position.yaw,
@@ -73,13 +93,14 @@ internal object VehicleExitPosition {
                         player.boundingBox.relativeEnd(),
                     ) == null
             }
-        if (safe != null) player.teleport(safe) else moveToSafeExit(player, vehicle, entity)
+        if (safe != null) player.teleport(safe) else moveToSafeExit(player, vehicle, entity, station)
     }
 
     private fun moveToSafeExit(
         player: Player,
         vehicle: Vehicle,
         source: Entity,
+        station: Pos,
     ) {
         val instance = source.instance ?: return
         val sourcePosition = source.position
@@ -106,7 +127,11 @@ internal object VehicleExitPosition {
                     }
                 }
             }
-        val safe = candidates.firstOrNull { candidate -> isSafeExitPosition(player, candidate, instance) }
+        // These are far enough out to lie behind a wall, which nobody may get past by dismounting.
+        val safe =
+            candidates.firstOrNull { candidate ->
+                isSafeExitPosition(player, candidate, instance) && isClearPath(instance, player, station, candidate)
+            }
         if (safe != null) {
             player.teleport(safe)
             return
@@ -118,7 +143,9 @@ internal object VehicleExitPosition {
                 player.position,
                 box.relativeStart(),
                 box.relativeEnd(),
-            )?.let { resolved -> player.teleport(resolved.position) }
+            )?.position
+            ?.takeIf { isClearPath(instance, player, station, it) }
+            ?.let(player::teleport)
     }
 
     private fun isSafeExitPosition(

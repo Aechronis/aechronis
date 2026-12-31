@@ -8,7 +8,7 @@ import { ammunitionNames, defaultsFor, readConstants } from '../../tools/combat-
 
 const site = fileURLToPath(new URL('../', import.meta.url))
 const modules = join(site, '../modules')
-const types = ['Car', 'Boat', 'Tank', 'Plane', 'Drone', 'Cannon', 'AutomaticFieldPiece', 'Balloon', 'Airship']
+const types = ['Car', 'Boat', 'Tank', 'Plane', 'Drone', 'Cannon', 'AutomaticFieldPiece', 'BatteringRam', 'Balloon', 'Airship']
 const fieldPieces = ['Cannon', 'AutomaticFieldPiece']
 const catalogues = {}
 const read = path => readFileSync(path, 'utf8')
@@ -49,7 +49,7 @@ for (const entry of readdirSync(join(modules, 'iterations'), { withFileTypes: tr
   mkdirSync(output, { recursive: true })
   const catalogue = []
   const ids = new Set()
-  for (const { type, args, source } of vehicles) {
+  for (const { type, args, source, owner } of vehicles) {
     const id = string(args.name, 'vehicle name')
     // Field pieces may borrow a Gun declared beside them in the same object.
     const localGuns = new Map(definitions(source, ['Gun']).map(({ key, args }) => [key, args]))
@@ -86,11 +86,17 @@ for (const entry of readdirSync(join(modules, 'iterations'), { withFileTypes: tr
       : null
     const stats = []
     const add = (label, value) => stats.push({ label, value: String(value) })
-    add('Type', fieldPieces.includes(type) ? 'Field piece' : armament ? 'Armed boat' : type)
+    const ram = type === 'BatteringRam'
+    const siege = args.siege ? namedArguments(constructorArgs(args.siege, 'SiegeImpact')) : null
+    add('Type', ram || siege ? 'Siege engine' : fieldPieces.includes(type) ? 'Field piece' : armament ? 'Armed boat' : type)
     const health = type === 'Drone' ? stat('health') : number(splitArguments(constructorArgs(args.health, 'Health'))[0], `${id}/health`)
     add('Health', health)
     const speedField = type === 'Plane' ? 'speed' : fieldPieces.includes(type) ? 'moveSpeed' : 'maxSpeed'
-    add('Top speed', `${format(stat(speedField) * 20)} blocks/s`)
+    const speeds = ram
+      ? splitArguments(constructorArgs(value('speedByCrew'), 'listOf')).map(speed => number(speed, `${id}/speedByCrew`))
+      : [stat(speedField)]
+    add('Top speed', `${speeds.map(speed => format(speed * 20)).join(' / ')} blocks/s`)
+    let crewSeats = 0
     if (type !== 'Drone') {
       const crew = type === 'Boat'
         ? [value('helmSeat'), ...(armament ? splitArguments(constructorArgs(armament.weapons, 'listOf')) : [])]
@@ -101,7 +107,8 @@ for (const entry of readdirSync(join(modules, 'iterations'), { withFileTypes: tr
         const named = namedArguments(constructorArgs(expression, 'VehicleSeat'))
         return string(named.name ?? fields[1], `${id}/crew`)
       })
-      add('Crew seats', crew.length)
+      crewSeats = crew.length
+      add('Crew seats', crewSeats)
       add('Crew positions', roles.join(', '))
     }
     if (type === 'Car' || type === 'Tank') add('Maximum climb', `${format(stat('maxClimbHeight'))} blocks`)
@@ -120,10 +127,16 @@ for (const entry of readdirSync(join(modules, 'iterations'), { withFileTypes: tr
       add('Ammunition', ammo)
       add('Capacity per gun station', number(armament.maxAmmo, `${id}/maxAmmo`))
     } else if (value('ammo')) {
-      const ammo = ammoNames.get(value('ammo'))
+      const ammo = ammoNames.get(value('ammo')) ?? ammoNames.get(`${owner}.${value('ammo')}`)
       if (!ammo) throw new Error(`Unknown ammunition: ${value('ammo')}`)
       add('Ammunition', ammo)
       add('Capacity', stat('maxAmmo'))
+    }
+    if (ram) {
+      add('Crew needed', crewSeats - speeds.length + 1)
+      add('Damage to vehicles', stat('vehicleDamage'))
+      add('Blocks broken', '3×3 without corners')
+      add('Time between swings', `${format(stat('swingCooldown') / 1000)} s`)
     }
     if (type === 'Tank' || type === 'Cannon' || args.bomb) {
       let weapon = { ...defaults, ...args }
@@ -134,9 +147,16 @@ for (const entry of readdirSync(join(modules, 'iterations'), { withFileTypes: tr
         weapon = { ...bombDefaults, ...namedArguments(constructorArgs(args.bomb, 'PlaneBombWeapon')) }
       }
       const n = field => number(weapon[field], `${id}/${field}`)
-      add('Armament', args.bomb ? 'Bombs' : 'Cannon')
-      add('Explosion damage', n('projectileExplosionDamage'))
-      add('Explosion radius', `${format(n('projectileExplosionRadius'))} blocks`)
+      if (!siege) add('Armament', args.bomb ? 'Bombs' : 'Cannon')
+      if (siege) {
+        add('Direct hit', 'Kills')
+        add('Damage to vehicles', number(siege.vehicleDamage, `${id}/vehicleDamage`))
+        add('Blocks broken', siege.blockOffsets ? '3×3×3' : 'None')
+      }
+      if (n('projectileExplosionRadius') > 0) {
+        add(siege ? 'Splash damage' : 'Explosion damage', n('projectileExplosionDamage'))
+        add(siege ? 'Splash radius' : 'Explosion radius', `${format(n('projectileExplosionRadius'))} blocks`)
+      }
       add('Reload time', `${format(n('reloadTime') / 1000)} s`)
       add('Projectile range', `${format(n('projectileMaxRange'))} blocks`)
     }

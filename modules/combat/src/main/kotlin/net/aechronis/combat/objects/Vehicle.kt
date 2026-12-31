@@ -220,7 +220,10 @@ open class Vehicle(
         val spawnEvent = VehicleSpawnEvent(player, this, instance, pos)
         MinecraftServer.getGlobalEventHandler().call(spawnEvent)
         if (spawnEvent.isCancelled) return false
-        if (!canPlaceAt(instance, pos)) return false
+        if (!canPlaceAt(instance, pos)) {
+            showCancelled(player)
+            return false
+        }
 
         // create task
         runPlaceTask(player, pos)
@@ -255,12 +258,12 @@ open class Vehicle(
         player: Player,
         pos: Pos,
     ) {
-        var time = placeTime
+        val startedAt = System.currentTimeMillis()
 
         Combat.playerStates.getOrCreate(player).placeTask =
             ModuleScheduler
                 .buildTask {
-                    time -= 100
+                    val time = placeTime - (System.currentTimeMillis() - startedAt)
                     val progress: Double = 1.0 - (time.toDouble() / placeTime.toDouble())
 
                     // cancel placing if player changes item their holding
@@ -325,12 +328,12 @@ open class Vehicle(
         player: Player,
         entity: Entity,
     ) {
-        var time = placeTime
+        val startedAt = System.currentTimeMillis()
 
         Combat.playerStates.getOrCreate(player).placeTask =
             ModuleScheduler
                 .buildTask {
-                    time -= 100
+                    val time = placeTime - (System.currentTimeMillis() - startedAt)
                     val progress: Double = 1.0 - (time.toDouble() / placeTime.toDouble())
 
                     // cancel if the vehicle is gone, someone boards it, or the player looks away
@@ -457,6 +460,13 @@ open class Vehicle(
         entity: Entity,
     ): Boolean = crew.board(player, entity)
 
+    /** Whether nothing stands between [player] and [seat] when they board or change seats. */
+    internal open fun canReach(
+        player: Player,
+        entity: Entity,
+        seat: VehicleSeat,
+    ): Boolean = true
+
     internal fun switchSeat(
         player: Player,
         index: Int,
@@ -487,8 +497,15 @@ open class Vehicle(
             ride,
             getSeatWorldPos(ride.entity, ride.seatIndex).withView(view.yaw, view.pitch),
             cameraEye(player, ride.entity),
+            standInFacing(player, ride.entity),
         )
     }
+
+    /** Which way the driver's figure faces, as the view of a position; null turns it with the driver's view. */
+    protected open fun standInFacing(
+        player: Player,
+        entity: Entity,
+    ): Pos? = null
 
     /** Where the driver's eyes go instead of their crew station, such as a weapon sight; null keeps the station. */
     protected open fun cameraEye(
@@ -650,7 +667,7 @@ open class Vehicle(
         attacker: Player?,
         weapon: Component? = null,
     ): Boolean {
-        if (ammoType != null && VehicleRegistry.runtime(entity)?.takeDamage(ammoType) == true) {
+        if (ammoType != null && VehicleRegistry.runtime(entity)?.takeDamage(ammoType, amount) == true) {
             destroy(entity, attacker, weapon)
             return true
         }

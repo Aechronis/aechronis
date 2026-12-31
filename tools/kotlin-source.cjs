@@ -86,8 +86,8 @@ function boolean(value, label) {
 }
 
 function displayName(value) {
-  const match = value?.match(/^Component\.text\(\s*("(?:\\.|[^"\\])*")/);
-  if (!match) throw new Error(`Expected Component.text name: ${value}`);
+  const match = value?.match(/^(?:Component\.text|title)\(\s*("(?:\\.|[^"\\])*")/);
+  if (!match) throw new Error(`Expected Component.text or title name: ${value}`);
   return string(match[1], 'display name');
 }
 

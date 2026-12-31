@@ -240,7 +240,10 @@ internal class VehicleRuntime(
     }
 
     /** Returns whether this hit depleted the vehicle's health. */
-    fun takeDamage(ammoType: AmmoTypes): Boolean = healthState?.takeHp(ammoType) ?: false
+    fun takeDamage(
+        ammoType: AmmoTypes,
+        amount: Float,
+    ): Boolean = healthState?.takeHp(ammoType, amount) ?: false
 }
 
 internal class VehicleRide(

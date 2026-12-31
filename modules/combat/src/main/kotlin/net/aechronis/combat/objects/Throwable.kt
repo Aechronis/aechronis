@@ -192,7 +192,7 @@ class Throwable(
             vanillaArrow = vanillaArrow,
             vanillaFlight = vanillaFlight,
             criticalArrow = vanillaArrow && power >= 1.0,
-            onImpact = { target, point, burning ->
+            onImpact = { target, point, burning, vehicle ->
                 if (vanillaArrow) {
                     val pitch = 1.2F / (Random.nextFloat() * 0.2F + 0.9F)
                     instance.playSound(Sound.sound(SoundEvent.ENTITY_ARROW_HIT, Sound.Source.NEUTRAL, 1F, pitch), point)
@@ -208,6 +208,7 @@ class Throwable(
                         power = power.toFloat(),
                         burning = burning,
                         powerMultiplier = powerMultiplier,
+                        vehicle = vehicle,
                     ),
                 )
             },
@@ -262,8 +263,10 @@ class Throwable(
             weapon = itemName,
             ignoredEntities = ignored,
             catchesFire = catchesFire,
-            onImpact = { target, point, burning ->
-                onImpact(ThrowableImpact(this, thrower, instance, target, point, direction, targets, burning = burning))
+            onImpact = { target, point, burning, vehicle ->
+                onImpact(
+                    ThrowableImpact(this, thrower, instance, target, point, direction, targets, burning = burning, vehicle = vehicle),
+                )
             },
         )
         return true

@@ -23,6 +23,8 @@ internal class VehicleProjectileLauncher(
     private val trailSpacing: Double,
     private val trailMaxParticles: Int,
     private val maxRange: Double,
+    private val siege: SiegeImpact? = null,
+    private val gravity: Double = 0.05,
 ) {
     /** Returns false if the body is no longer in an instance; callers spend ammo only after a launch. */
     fun fire(
@@ -44,7 +46,9 @@ internal class VehicleProjectileLauncher(
                 ignoredEntities,
             )
 
-        if (obstruction != null) {
+        if (obstruction != null && siege != null) {
+            siege.land(obstruction, instance, direction, explosionRadius, explosionDamage, player, name, ammoType)
+        } else if (obstruction != null) {
             Explosion.bypassingDamageImmunity(
                 instance = instance,
                 pos = obstruction.point.asPos(),
@@ -73,6 +77,8 @@ internal class VehicleProjectileLauncher(
                 trailSpacing = trailSpacing,
                 trailMaxParticles = trailMaxParticles,
                 maxRange = maxRange,
+                siege = siege,
+                gravity = gravity,
             )
         }
         return true

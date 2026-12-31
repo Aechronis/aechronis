@@ -35,6 +35,8 @@ class ThrowableImpact(
     val burning: Boolean = false,
     /** From the Power enchantment of the bow that shot it. */
     internal val powerMultiplier: Float = 1F,
+    /** The body of the vehicle it hit instead of an entity. */
+    internal val vehicle: Entity? = null,
 )
 
 /** How long vanilla's burning arrows set their target on fire. */
@@ -103,6 +105,14 @@ object ThrowableImpacts {
         val target = impact.target
         if (target == null) {
             Particles.dustParticle(impact.instance, pos)
+            val hull = impact.vehicle ?: return
+            VehicleRegistry.runtime(hull)?.vehicle?.takeDamage(
+                hull,
+                AmmoTypes.ARROW,
+                damage * impact.powerMultiplier,
+                impact.thrower as? Player,
+                impact.throwable.itemName,
+            )
             return
         }
         Particles.bloodParticle(impact.instance, pos)

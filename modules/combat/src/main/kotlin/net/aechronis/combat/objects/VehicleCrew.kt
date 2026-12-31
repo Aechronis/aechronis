@@ -29,11 +29,16 @@ internal class VehicleCrew(
         reconcileOccupant(player)
         VehicleRegistry.ridesOf(entity).forEach { reconcileOccupant(it.player) }
         if (!canEnter(player, entity)) return false
-        val definition = vehicle.seats.firstOrNull { VehicleRegistry.occupant(entity, it.id) == null }
-        if (definition == null) {
+        val free = vehicle.seats.filter { VehicleRegistry.occupant(entity, it.id) == null }
+        if (free.isEmpty()) {
             player.sendMessage(
                 Component.text("All crew seats are occupied. You can still ride by standing on the vehicle.", NamedTextColor.RED),
             )
+            return false
+        }
+        val definition = free.firstOrNull { vehicle.canReach(player, entity, it) }
+        if (definition == null) {
+            player.sendMessage(Component.text("Something is in the way.", NamedTextColor.RED))
             return false
         }
         try {
@@ -68,6 +73,10 @@ internal class VehicleCrew(
         VehicleRegistry.occupant(original.entity, destination.id)?.let { reconcileOccupant(it.player) }
         if (VehicleRegistry.occupant(original.entity, destination.id) != null) {
             player.sendMessage(Component.text("${destination.name} is occupied.", NamedTextColor.RED))
+            return false
+        }
+        if (!vehicle.canReach(player, original.entity, destination)) {
+            player.sendMessage(Component.text("Something is in the way.", NamedTextColor.RED))
             return false
         }
         if (!switchingPlayers.add(player)) return false
@@ -215,11 +224,13 @@ internal class VehicleCrew(
         /**
          * Moves a crew seat and any stand-in to [position], the crew position carrying the crew member's view.
          * An [eye] moves only the crew member's camera there; the stand-in stays at the crew position.
+         * With a [facing], the crew member's own F5 figure faces that way instead of turning with their view.
          */
         fun follow(
             ride: VehicleRide,
             position: Pos,
             eye: Point? = null,
+            facing: Pos? = null,
         ) {
             val seat =
                 if (eye == null) {
@@ -228,7 +239,7 @@ internal class VehicleCrew(
                     Pos.fromPoint(eye).sub(0.0, TurretScope.eyeHeight(ride.player), 0.0).withView(position.yaw, position.pitch)
                 }
             ride.seat.teleport(seat)
-            ride.standIn?.follow(position)
+            ride.standIn?.follow(position, eye, facing)
         }
 
         /** Detach once, then attempt every restoration even when a prior step failed. */

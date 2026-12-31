@@ -18,12 +18,19 @@ internal fun VehicleDisplayEntity.spawnWeaponDisplay(
 ) {
     setInstance(instance, position)
     val meta = entityMeta as ItemDisplayMeta
-    meta.itemStack = ItemStack.of(Material.BONE).withItemModel(model)
+    meta.itemStack = modelStack(model)
     meta.posRotInterpolationDuration = 3
     meta.scale = Vec(scale)
     meta.isHasNoGravity = true
     spawn()
 }
+
+/** Swaps the item model of a spawned vehicle display. */
+internal fun Entity.showModel(model: String) {
+    (entityMeta as ItemDisplayMeta).itemStack = modelStack(model)
+}
+
+internal fun modelStack(model: String): ItemStack = ItemStack.of(Material.BONE).withItemModel(model)
 
 /** Attempt every owned display even if an earlier removal fails. */
 internal fun removeWeaponDisplays(vararg displays: Entity) {

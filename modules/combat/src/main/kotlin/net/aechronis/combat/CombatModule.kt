@@ -8,6 +8,7 @@ import net.aechronis.server.modules.AechronisModule
 import net.aechronis.server.modules.ModuleContext
 import net.aechronis.server.modules.ModuleStartupTimings.measure
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
 
 class CombatModule : AechronisModule {
     override val id = "combat"
@@ -32,6 +33,12 @@ class CombatModule : AechronisModule {
         BlockRestoreManager.shutdown()
         // All modules prepare before Vanilla captures player positions in its save hook.
         VehiclePersistence.prepareForShutdown()
+    }
+
+    // With the player inventories: a crash between separate saves could leave a vehicle both packed and placed.
+    override fun saveCheckpoint(context: ModuleContext): CompletableFuture<Void> {
+        context.captureLive(VehiclePersistence::save)
+        return CompletableFuture.completedFuture(null)
     }
 
     override fun saveState(context: ModuleContext) {

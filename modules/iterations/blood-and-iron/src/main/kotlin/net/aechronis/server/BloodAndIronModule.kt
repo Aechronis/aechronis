@@ -3,11 +3,13 @@ package net.aechronis.server
 import net.aechronis.combat.CombatConfig
 import net.aechronis.combat.CombatModule
 import net.aechronis.combat.objects.Item
+import net.aechronis.combat.utils.GunHandSkins
 import net.aechronis.horses.managers.Horses
 import net.aechronis.killshop.KillShopModule
 import net.aechronis.killshop.ShopConfig
 import net.aechronis.server.constants.Armor
 import net.aechronis.server.constants.ShopCatalog
+import net.aechronis.server.constants.SiegeEngines
 import net.aechronis.server.items.bandage
 import net.aechronis.server.items.forgetBandageLock
 import net.aechronis.server.items.interruptBandage
@@ -85,7 +87,8 @@ class BloodAndIronModule : AechronisModule {
 
     override fun configure(context: ModuleContext) {
         CombatModule.configure(CombatConfig(enchants = enchantStrengths))
-        Item.registerItems(*(Armor.all + weapons + bandage).toTypedArray())
+        Item.registerItems(*(Armor.all + weapons + bandage + SiegeEngines.all).toTypedArray())
+        GunHandSkins.crewArms = true
         KillShopModule.configure(ShopConfig(shopItems = ShopCatalog.items))
     }
 

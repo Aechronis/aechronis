@@ -38,10 +38,12 @@ class Projectile private constructor(
     private val bypassDamageImmunity: Boolean,
     private val ignoredEntities: Set<Entity>,
     private val catchesFire: Boolean,
-    private val onImpact: ((LivingEntity?, Point, Boolean) -> Unit)?,
+    /** Gets the entity hit, the point, whether it was alight, and the vehicle hit. */
+    private val onImpact: ((LivingEntity?, Point, Boolean, Entity?) -> Unit)?,
     vanillaArrow: Boolean = false,
     criticalArrow: Boolean = false,
     private val vanillaFlight: Boolean = vanillaArrow,
+    private val siege: SiegeImpact? = null,
 ) {
     constructor(
         instance: Instance,
@@ -65,7 +67,7 @@ class Projectile private constructor(
         vanillaArrow: Boolean = false,
         criticalArrow: Boolean = false,
         vanillaFlight: Boolean = vanillaArrow,
-        onImpact: ((LivingEntity?, Point, Boolean) -> Unit)? = null,
+        onImpact: ((LivingEntity?, Point, Boolean, Entity?) -> Unit)? = null,
     ) : this(
         instance,
         pos,
@@ -199,7 +201,10 @@ class Projectile private constructor(
                 } else {
                     discard()
                 }
-                onImpact(impact.entity, impact.point, burning)
+                onImpact(impact.entity, impact.point, burning, impact.vehicle)
+            } else if (siege != null) {
+                discard()
+                siege.land(impact, instance, movement, explosionRadius, explosionDamage, source, weapon, ammoType)
             } else {
                 detonate(trailEnd)
             }
@@ -300,7 +305,7 @@ class Projectile private constructor(
             weapon: Component?,
             ignoredEntities: Set<Entity>,
             catchesFire: Boolean,
-            onImpact: (LivingEntity?, Point, Boolean) -> Unit,
+            onImpact: (LivingEntity?, Point, Boolean, Entity?) -> Unit,
         ): Projectile =
             Projectile(
                 instance,
@@ -342,6 +347,8 @@ class Projectile private constructor(
             trailSpacing: Double = 1.0,
             trailMaxParticles: Int = 96,
             maxRange: Double? = null,
+            siege: SiegeImpact? = null,
+            gravity: Double = 0.05,
         ): Projectile =
             Projectile(
                 instance,
@@ -351,7 +358,7 @@ class Projectile private constructor(
                 speed,
                 explosionRadius,
                 explosionFire,
-                0.05,
+                gravity,
                 explosionDamage,
                 source,
                 weapon,
@@ -364,6 +371,7 @@ class Projectile private constructor(
                 ignoredEntities,
                 false,
                 null,
+                siege = siege,
             )
     }
 }
@@ -403,6 +411,8 @@ internal data class ProjectileImpact(
     val t: Double,
     val point: Point,
     val entity: LivingEntity? = null,
+    /** The body of the vehicle that was hit. */
+    val vehicle: Entity? = null,
 )
 
 internal fun firstProjectileImpact(
@@ -447,7 +457,7 @@ private fun firstVehicleImpact(
             ) ?: continue
 
         if (closest == null || t < closest.t) {
-            closest = ProjectileImpact(t, ray.origin.add(ray.direction.mul(t)))
+            closest = ProjectileImpact(t, ray.origin.add(ray.direction.mul(t)), vehicle = entity)
         }
     }
 

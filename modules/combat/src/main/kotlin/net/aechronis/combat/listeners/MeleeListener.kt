@@ -1,9 +1,11 @@
 package net.aechronis.combat.listeners
 
 import net.aechronis.combat.Combat
+import net.aechronis.combat.objects.AmmoTypes
 import net.aechronis.combat.objects.ArmorPiece
 import net.aechronis.combat.objects.Item
 import net.aechronis.combat.objects.Melee
+import net.aechronis.combat.objects.Vehicle
 import net.aechronis.combat.objects.VehicleRegistry
 import net.aechronis.combat.utils.CombatDamageKind
 import net.aechronis.combat.utils.Enchants
@@ -44,6 +46,8 @@ object MeleeListener {
         val target = event.target as? LivingEntity ?: return
         if (attacker.isDead || attacker.gameMode == GameMode.SPECTATOR) return
         if (target.isDead || (target as? Player)?.gameMode == GameMode.SPECTATOR) return
+        // The hull shelters this crew, so onHandAnimation counts the swing against the vehicle.
+        if (VehicleRegistry.standInOwner(target)?.let { Vehicle.isProtectedOccupant(it) } == true) return
 
         val currentTime = System.currentTimeMillis()
         val melee = Melee.of(attacker.itemInMainHand) ?: return
@@ -280,8 +284,27 @@ object MeleeListener {
     private fun onHandAnimation(event: PlayerHandAnimationEvent) {
         if (event.hand != PlayerHand.MAIN) return
         val player = event.player
-        if (Melee.of(player.itemInMainHand) == null) return
-        Combat.playerStates.getOrCreate(player).meleeLastAttackTime = System.currentTimeMillis()
+        val melee = Melee.of(player.itemInMainHand) ?: return
+        val state = Combat.playerStates.getOrCreate(player)
+        val now = System.currentTimeMillis()
+        val charged = (now - state.meleeLastAttackTime + 25) * melee.attackSpeed / 1000.0 > 0.9
+        state.meleeLastAttackTime = now
+        if (charged) attackVehicle(player, melee)
+    }
+
+    /** A fully charged swing at a crewed vehicle. An empty one is packed up instead, see VehicleListener. */
+    private fun attackVehicle(
+        player: Player,
+        melee: Melee,
+    ) {
+        if (player.isDead || player.gameMode == GameMode.SPECTATOR || VehicleRegistry.ride(player) != null) return
+        val target = VehicleListener.lookedAtVehicle(player) ?: return
+        if (VehicleRegistry.ridesOf(target.entity).isEmpty()) return
+        val health = target.vehicle.healthStatus(target.entity)
+        val sharpness = Enchants.level(player.itemInMainHand, Enchantment.SHARPNESS)
+        val damage = melee.damage * Enchants.sharpnessMultiplier(sharpness) + Enchants.sharpnessBonus(sharpness)
+        target.vehicle.takeDamage(target.entity, AmmoTypes.MELEE, damage.toFloat(), player, melee.itemName)
+        if (target.vehicle.healthStatus(target.entity) != health) playAttackSound(player, "entity.player.attack.strong")
     }
 
     private fun onPlayerTick(event: PlayerTickEvent) {
