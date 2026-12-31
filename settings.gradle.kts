@@ -13,6 +13,9 @@ dependencyResolutionManagement {
         maven("https://jitpack.io")
         maven("https://repo.lucko.me/")
         maven("https://maven.enginehub.org/repo/")
+        maven("https://repo.papermc.io/repository/maven-public/") {
+            content { includeGroup("com.velocitypowered") }
+        }
         maven("https://maven.pkg.github.com/Error11O/MinecraftPlugin") {
             credentials {
                 username =
@@ -32,6 +35,7 @@ rootProject.name = "aechronis"
 
 include(
     ":server",
+    ":queue",
     ":modules:luckperms",
     ":modules:spark",
     ":modules:grimac",

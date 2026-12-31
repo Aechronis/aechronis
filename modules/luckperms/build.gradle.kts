@@ -16,3 +16,11 @@ tasks.named<ShadowJar>("shadowJar") {
             !it.path.startsWith("net/kyori/adventure/text/minimessage/")
     }
 }
+
+dependencies {
+    testImplementation(kotlin("test"))
+}
+
+tasks.test {
+    useJUnitPlatform()
+}

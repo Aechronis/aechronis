@@ -25,6 +25,7 @@ cronutils = "9.2.1"
 via = "5.13.2"
 nuvotifier = "2.7.1"
 worldedit = "7.4.6"
+velocity = "4.4.1-SNAPSHOT"
 
 [libraries]
 minestom = { module = "net.minestom:minestom", version.ref = "minestom" }
@@ -57,6 +58,7 @@ viabackwards = { module = "com.viaversion:viabackwards-common", version.ref = "v
 nuvotifier-api = { module = "com.github.NuVotifier.NuVotifier:nuvotifier-api", version.ref = "nuvotifier" }
 nuvotifier-common = { module = "com.github.NuVotifier.NuVotifier:nuvotifier-common", version.ref = "nuvotifier" }
 worldedit = { module = "com.sk89q.worldedit:worldedit-core", version.ref = "worldedit" }
+velocity-api = { module = "com.velocitypowered:velocity-api", version.ref = "velocity" }
 
 [plugins]
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

@@ -10,6 +10,7 @@ import net.aechronis.server.modules.ModuleContext
 import net.aechronis.server.modules.ModuleEvents
 import net.aechronis.server.modules.ModuleStartupTimings.measure
 import net.minestom.server.MinecraftServer
+import net.minestom.server.timer.Task
 import java.nio.file.Path
 import java.time.Duration
 
@@ -21,6 +22,7 @@ class LuckPermsModule : AechronisModule {
     private var suggestions: PermissionSuggestions? = null
     private var staffMode: StaffMode? = null
     private var commandListUpdater: CommandListUpdater? = null
+    private var queueTierExport: Task? = null
 
     override fun initialize(context: ModuleContext) {
         check(!started) { "LuckPerms module is already initialized" }
@@ -49,6 +51,7 @@ class LuckPermsModule : AechronisModule {
                         }.enable()
                 }
             commandListUpdater = CommandListUpdater(api.eventBus)
+            queueTierExport = startQueueTierExport(api)
             suggestions = measure("Permission suggestions") { PermissionSuggestions(plugin.permissionRegistry) }
             staffMode =
                 StaffMode(api).also {
@@ -92,6 +95,8 @@ class LuckPermsModule : AechronisModule {
 
     override fun shutdown(context: ModuleContext) {
         if (!started) return
+        queueTierExport?.cancel()
+        queueTierExport = null
         commandListUpdater?.close()
         commandListUpdater = null
         permissionProvider?.close()

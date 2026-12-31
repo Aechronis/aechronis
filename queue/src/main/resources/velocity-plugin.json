@@ -1,0 +1,6 @@
+{
+  "id": "aechronis-queue",
+  "name": "Aechronis Queue",
+  "version": "1.0.0",
+  "main": "net.aechronis.queue.QueuePlugin"
+}
