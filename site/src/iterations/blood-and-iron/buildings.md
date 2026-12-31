@@ -80,7 +80,7 @@ Raise horses, dropped as spawn eggs. A horse needs a saddle to ride.
 
 ### Siege factory
 
-Builds [siege engines](./vehicle-guide.md). They get no territory tier bonus.
+Builds [siege engines](./vehicles.md). They get no territory tier bonus.
 
 | Vehicle | Tier 1 | Tier 2 | Tier 3 |
 | :-- | --: | --: | --: |
