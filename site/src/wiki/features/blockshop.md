@@ -1,5 +1,1179 @@
 # Block shop
 
-<!-- Writers: Include town treasury commands. -->
+Players cannot obtain the majority of blocks through vanilla methods. Instead players can obtain `coins` to exchange in the blockshop. 
+## Obtaining Coins
+Players obtain coins by mining stone and the coins are automatically deposited in their private bank.
+## Obtaining Blocks
+Players can run `/blockshop` or `/stoneshop` to open a chest GUI where they can purchase most blocks with coins. \ 
+To check the amount of coins you have, run `/balance` to get a reply in chat with the amount of coins and gems you own. For more info on gems see [here](https://aechronis.net/wiki/features/gems). \
+All blocks are split up into folders of similar blocks. There is also a search bar to find specific blocks in the GUI. \
+## Town Block Management
+Town owners and town officers have access to these commands: \
+\
+`/t treasury` opens a GUI to collect and withdraw coins from specific players in their town \
+`/town treasury withdraw <amount>` moves coins from the town treasury to your own deposit to be used in the blockshop \
+`/town treasury collect <amount>` collects coins from all players in the town into the town treasury \
 
-*Coming soon.*
+# Block Shop Catalog
+
+## Logs & Stems (50)
+
+- Oak Log
+- Stripped Oak Log
+- Oak Wood
+- Stripped Oak Wood
+- Spruce Log
+- Stripped Spruce Log
+- Spruce Wood
+- Stripped Spruce Wood
+- Birch Log
+- Stripped Birch Log
+- Birch Wood
+- Stripped Birch Wood
+- Jungle Log
+- Stripped Jungle Log
+- Jungle Wood
+- Stripped Jungle Wood
+- Acacia Log
+- Stripped Acacia Log
+- Acacia Wood
+- Stripped Acacia Wood
+- Cherry Log
+- Stripped Cherry Log
+- Cherry Wood
+- Stripped Cherry Wood
+- Dark Oak Log
+- Stripped Dark Oak Log
+- Dark Oak Wood
+- Stripped Dark Oak Wood
+- Pale Oak Log
+- Stripped Pale Oak Log
+- Pale Oak Wood
+- Stripped Pale Oak Wood
+- Mangrove Log
+- Stripped Mangrove Log
+- Mangrove Wood
+- Stripped Mangrove Wood
+- Poplar Log
+- Stripped Poplar Log
+- Poplar Wood
+- Stripped Poplar Wood
+- Bamboo Block
+- Stripped Bamboo Block
+- Crimson Stem
+- Stripped Crimson Stem
+- Crimson Hyphae
+- Stripped Crimson Hyphae
+- Warped Stem
+- Stripped Warped Stem
+- Warped Hyphae
+- Stripped Warped Hyphae
+
+## Wood Blocks (136)
+
+- Oak Planks
+- Oak Stairs
+- Oak Slab
+- Oak Fence
+- Oak Fence Gate
+- Oak Door
+- Oak Trapdoor
+- Oak Button
+- Oak Pressure Plate
+- Oak Sign
+- Oak Hanging Sign
+- Oak Shelf
+- Spruce Planks
+- Spruce Stairs
+- Spruce Slab
+- Spruce Fence
+- Spruce Fence Gate
+- Spruce Door
+- Spruce Trapdoor
+- Spruce Button
+- Spruce Pressure Plate
+- Spruce Sign
+- Spruce Hanging Sign
+- Spruce Shelf
+- Birch Planks
+- Birch Stairs
+- Birch Slab
+- Birch Fence
+- Birch Fence Gate
+- Birch Door
+- Birch Trapdoor
+- Birch Button
+- Birch Pressure Plate
+- Birch Sign
+- Birch Hanging Sign
+- Birch Shelf
+- Jungle Planks
+- Jungle Stairs
+- Jungle Slab
+- Jungle Fence
+- Jungle Fence Gate
+- Jungle Door
+- Jungle Trapdoor
+- Jungle Button
+- Jungle Pressure Plate
+- Jungle Sign
+- Jungle Hanging Sign
+- Jungle Shelf
+- Acacia Planks
+- Acacia Stairs
+- Acacia Slab
+- Acacia Fence
+- Acacia Fence Gate
+- Acacia Door
+- Acacia Trapdoor
+- Acacia Button
+- Acacia Pressure Plate
+- Acacia Sign
+- Acacia Hanging Sign
+- Acacia Shelf
+- Cherry Planks
+- Cherry Stairs
+- Cherry Slab
+- Cherry Fence
+- Cherry Fence Gate
+- Cherry Door
+- Cherry Trapdoor
+- Cherry Button
+- Cherry Pressure Plate
+- Cherry Sign
+- Cherry Hanging Sign
+- Cherry Shelf
+- Dark Oak Planks
+- Dark Oak Stairs
+- Dark Oak Slab
+- Dark Oak Fence
+- Dark Oak Fence Gate
+- Dark Oak Door
+- Dark Oak Trapdoor
+- Dark Oak Button
+- Dark Oak Pressure Plate
+- Dark Oak Sign
+- Dark Oak Hanging Sign
+- Dark Oak Shelf
+- Pale Oak Planks
+- Pale Oak Stairs
+- Pale Oak Slab
+- Pale Oak Fence
+- Pale Oak Fence Gate
+- Pale Oak Door
+- Pale Oak Trapdoor
+- Pale Oak Button
+- Pale Oak Pressure Plate
+- Pale Oak Sign
+- Pale Oak Hanging Sign
+- Pale Oak Shelf
+- Mangrove Planks
+- Mangrove Stairs
+- Mangrove Slab
+- Mangrove Fence
+- Mangrove Fence Gate
+- Mangrove Door
+- Mangrove Trapdoor
+- Mangrove Button
+- Mangrove Pressure Plate
+- Mangrove Sign
+- Mangrove Hanging Sign
+- Mangrove Shelf
+- Poplar Planks
+- Poplar Stairs
+- Poplar Slab
+- Poplar Fence
+- Poplar Fence Gate
+- Poplar Door
+- Poplar Trapdoor
+- Poplar Button
+- Poplar Pressure Plate
+- Poplar Sign
+- Poplar Hanging Sign
+- Poplar Shelf
+- Bamboo Planks
+- Bamboo Mosaic
+- Bamboo Stairs
+- Bamboo Mosaic Stairs
+- Bamboo Slab
+- Bamboo Mosaic Slab
+- Bamboo Fence
+- Bamboo Fence Gate
+- Bamboo Door
+- Bamboo Trapdoor
+- Bamboo Button
+- Bamboo Pressure Plate
+- Bamboo Sign
+- Bamboo Hanging Sign
+- Bamboo Shelf
+- Ladder
+
+## Nether Wood Blocks (24)
+
+- Crimson Planks
+- Crimson Stairs
+- Crimson Slab
+- Crimson Fence
+- Crimson Fence Gate
+- Crimson Door
+- Crimson Trapdoor
+- Crimson Button
+- Crimson Pressure Plate
+- Crimson Sign
+- Crimson Hanging Sign
+- Crimson Shelf
+- Warped Planks
+- Warped Stairs
+- Warped Slab
+- Warped Fence
+- Warped Fence Gate
+- Warped Door
+- Warped Trapdoor
+- Warped Button
+- Warped Pressure Plate
+- Warped Sign
+- Warped Hanging Sign
+- Warped Shelf
+
+## Dyes (16)
+
+- White Dye
+- Orange Dye
+- Magenta Dye
+- Light Blue Dye
+- Yellow Dye
+- Lime Dye
+- Pink Dye
+- Gray Dye
+- Light Gray Dye
+- Cyan Dye
+- Purple Dye
+- Blue Dye
+- Brown Dye
+- Green Dye
+- Red Dye
+- Black Dye
+
+## Colored Blocks (241)
+
+- Terracotta
+- White Wool
+- White Wool Stairs
+- White Wool Slab
+- White Carpet
+- White Terracotta
+- White Concrete Powder
+- White Concrete
+- White Concrete Stairs
+- White Concrete Slab
+- White Glazed Terracotta
+- White Stained Glass
+- White Stained Glass Pane
+- White Bed
+- White Banner
+- White Candle
+- Orange Wool
+- Orange Wool Stairs
+- Orange Wool Slab
+- Orange Carpet
+- Orange Terracotta
+- Orange Concrete Powder
+- Orange Concrete
+- Orange Concrete Stairs
+- Orange Concrete Slab
+- Orange Glazed Terracotta
+- Orange Stained Glass
+- Orange Stained Glass Pane
+- Orange Bed
+- Orange Banner
+- Orange Candle
+- Magenta Wool
+- Magenta Wool Stairs
+- Magenta Wool Slab
+- Magenta Carpet
+- Magenta Terracotta
+- Magenta Concrete Powder
+- Magenta Concrete
+- Magenta Concrete Stairs
+- Magenta Concrete Slab
+- Magenta Glazed Terracotta
+- Magenta Stained Glass
+- Magenta Stained Glass Pane
+- Magenta Bed
+- Magenta Banner
+- Magenta Candle
+- Light Blue Wool
+- Light Blue Wool Stairs
+- Light Blue Wool Slab
+- Light Blue Carpet
+- Light Blue Terracotta
+- Light Blue Concrete Powder
+- Light Blue Concrete
+- Light Blue Concrete Stairs
+- Light Blue Concrete Slab
+- Light Blue Glazed Terracotta
+- Light Blue Stained Glass
+- Light Blue Stained Glass Pane
+- Light Blue Bed
+- Light Blue Banner
+- Light Blue Candle
+- Yellow Wool
+- Yellow Wool Stairs
+- Yellow Wool Slab
+- Yellow Carpet
+- Yellow Terracotta
+- Yellow Concrete Powder
+- Yellow Concrete
+- Yellow Concrete Stairs
+- Yellow Concrete Slab
+- Yellow Glazed Terracotta
+- Yellow Stained Glass
+- Yellow Stained Glass Pane
+- Yellow Bed
+- Yellow Banner
+- Yellow Candle
+- Lime Wool
+- Lime Wool Stairs
+- Lime Wool Slab
+- Lime Carpet
+- Lime Terracotta
+- Lime Concrete Powder
+- Lime Concrete
+- Lime Concrete Stairs
+- Lime Concrete Slab
+- Lime Glazed Terracotta
+- Lime Stained Glass
+- Lime Stained Glass Pane
+- Lime Bed
+- Lime Banner
+- Lime Candle
+- Pink Wool
+- Pink Wool Stairs
+- Pink Wool Slab
+- Pink Carpet
+- Pink Terracotta
+- Pink Concrete Powder
+- Pink Concrete
+- Pink Concrete Stairs
+- Pink Concrete Slab
+- Pink Glazed Terracotta
+- Pink Stained Glass
+- Pink Stained Glass Pane
+- Pink Bed
+- Pink Banner
+- Pink Candle
+- Gray Wool
+- Gray Wool Stairs
+- Gray Wool Slab
+- Gray Carpet
+- Gray Terracotta
+- Gray Concrete Powder
+- Gray Concrete
+- Gray Concrete Stairs
+- Gray Concrete Slab
+- Gray Glazed Terracotta
+- Gray Stained Glass
+- Gray Stained Glass Pane
+- Gray Bed
+- Gray Banner
+- Gray Candle
+- Light Gray Wool
+- Light Gray Wool Stairs
+- Light Gray Wool Slab
+- Light Gray Carpet
+- Light Gray Terracotta
+- Light Gray Concrete Powder
+- Light Gray Concrete
+- Light Gray Concrete Stairs
+- Light Gray Concrete Slab
+- Light Gray Glazed Terracotta
+- Light Gray Stained Glass
+- Light Gray Stained Glass Pane
+- Light Gray Bed
+- Light Gray Banner
+- Light Gray Candle
+- Cyan Wool
+- Cyan Wool Stairs
+- Cyan Wool Slab
+- Cyan Carpet
+- Cyan Terracotta
+- Cyan Concrete Powder
+- Cyan Concrete
+- Cyan Concrete Stairs
+- Cyan Concrete Slab
+- Cyan Glazed Terracotta
+- Cyan Stained Glass
+- Cyan Stained Glass Pane
+- Cyan Bed
+- Cyan Banner
+- Cyan Candle
+- Purple Wool
+- Purple Wool Stairs
+- Purple Wool Slab
+- Purple Carpet
+- Purple Terracotta
+- Purple Concrete Powder
+- Purple Concrete
+- Purple Concrete Stairs
+- Purple Concrete Slab
+- Purple Glazed Terracotta
+- Purple Stained Glass
+- Purple Stained Glass Pane
+- Purple Bed
+- Purple Banner
+- Purple Candle
+- Blue Wool
+- Blue Wool Stairs
+- Blue Wool Slab
+- Blue Carpet
+- Blue Terracotta
+- Blue Concrete Powder
+- Blue Concrete
+- Blue Concrete Stairs
+- Blue Concrete Slab
+- Blue Glazed Terracotta
+- Blue Stained Glass
+- Blue Stained Glass Pane
+- Blue Bed
+- Blue Banner
+- Blue Candle
+- Brown Wool
+- Brown Wool Stairs
+- Brown Wool Slab
+- Brown Carpet
+- Brown Terracotta
+- Brown Concrete Powder
+- Brown Concrete
+- Brown Concrete Stairs
+- Brown Concrete Slab
+- Brown Glazed Terracotta
+- Brown Stained Glass
+- Brown Stained Glass Pane
+- Brown Bed
+- Brown Banner
+- Brown Candle
+- Green Wool
+- Green Wool Stairs
+- Green Wool Slab
+- Green Carpet
+- Green Terracotta
+- Green Concrete Powder
+- Green Concrete
+- Green Concrete Stairs
+- Green Concrete Slab
+- Green Glazed Terracotta
+- Green Stained Glass
+- Green Stained Glass Pane
+- Green Bed
+- Green Banner
+- Green Candle
+- Red Wool
+- Red Wool Stairs
+- Red Wool Slab
+- Red Carpet
+- Red Terracotta
+- Red Concrete Powder
+- Red Concrete
+- Red Concrete Stairs
+- Red Concrete Slab
+- Red Glazed Terracotta
+- Red Stained Glass
+- Red Stained Glass Pane
+- Red Bed
+- Red Banner
+- Red Candle
+- Black Wool
+- Black Wool Stairs
+- Black Wool Slab
+- Black Carpet
+- Black Terracotta
+- Black Concrete Powder
+- Black Concrete
+- Black Concrete Stairs
+- Black Concrete Slab
+- Black Glazed Terracotta
+- Black Stained Glass
+- Black Stained Glass Pane
+- Black Bed
+- Black Banner
+- Black Candle
+
+## Plants & Foliage (93)
+
+- Oak Leaves
+- Spruce Leaves
+- Birch Leaves
+- Jungle Leaves
+- Acacia Leaves
+- Cherry Leaves
+- Dark Oak Leaves
+- Pale Oak Leaves
+- Mangrove Leaves
+- Orange Poplar Leaves
+- Red Poplar Leaves
+- Yellow Poplar Leaves
+- Azalea Leaves
+- Flowering Azalea Leaves
+- Short Grass
+- Fern
+- Dead Bush
+- Red Shrub
+- Bush
+- Short Dry Grass
+- Tall Dry Grass
+- Seagrass
+- Dandelion
+- Golden Dandelion
+- Torchflower
+- Poppy
+- Blue Orchid
+- Allium
+- Azure Bluet
+- Red Tulip
+- Orange Tulip
+- White Tulip
+- Pink Tulip
+- Oxeye Daisy
+- Cornflower
+- Wither Rose
+- Lily Of The Valley
+- Brown Mushroom
+- Red Mushroom
+- Brown Mushroom Block
+- Red Mushroom Block
+- Mushroom Stem
+- Shelf Mushroom
+- Cactus
+- Cactus Flower
+- Sugar Cane
+- Vine
+- Glow Lichen
+- Spore Blossom
+- Big Dripleaf
+- Small Dripleaf
+- Hanging Roots
+- Lily Pad
+- Kelp
+- Dried Kelp Block
+- Crimson Roots
+- Warped Roots
+- Nether Sprouts
+- Twisting Vines
+- Weeping Vines
+- Azalea
+- Flowering Azalea
+- Pink Petals
+- Open Eyeblossom
+- Closed Eyeblossom
+- Pitcher Plant
+- Sunflower
+- Lilac
+- Rose Bush
+- Peony
+- Tall Grass
+- Large Fern
+- Bamboo
+- Acacia Sapling
+- Birch Sapling
+- Cherry Sapling
+- Dark Oak Sapling
+- Jungle Sapling
+- Oak Sapling
+- Pale Oak Sapling
+- Spruce Sapling
+- Poplar Sapling
+- Mangrove Propagule
+- Mangrove Roots
+- Muddy Mangrove Roots
+- Cobweb
+- Carved Pumpkin
+- Jack O Lantern
+- Crimson Fungus
+- Warped Fungus
+- Frogspawn
+- Turtle Egg
+- Sniffer Egg
+
+## Stone (49)
+
+- Stone
+- Cobblestone
+- Granite
+- Polished Granite
+- Diorite
+- Polished Diorite
+- Andesite
+- Polished Andesite
+- Stone Stairs
+- Stone Slab
+- Smooth Stone
+- Smooth Stone Slab
+- Cobblestone Stairs
+- Cobblestone Slab
+- Cobblestone Wall
+- Iron Bars
+- Mossy Cobblestone
+- Mossy Cobblestone Stairs
+- Mossy Cobblestone Wall
+- Mossy Cobblestone Slab
+- Granite Stairs
+- Granite Slab
+- Granite Wall
+- Polished Granite Stairs
+- Polished Granite Slab
+- Diorite Stairs
+- Diorite Slab
+- Diorite Wall
+- Polished Diorite Stairs
+- Polished Diorite Slab
+- Andesite Stairs
+- Andesite Slab
+- Andesite Wall
+- Polished Andesite Stairs
+- Polished Andesite Slab
+- Brick Stairs
+- Brick Slab
+- Brick Wall
+- Stone Bricks
+- Stone Brick Stairs
+- Stone Brick Slab
+- Stone Brick Wall
+- Mossy Stone Bricks
+- Mossy Stone Brick Stairs
+- Mossy Stone Brick Slab
+- Mossy Stone Brick Wall
+- Cracked Stone Bricks
+- Chiseled Stone Bricks
+- Bricks
+
+## Dirt & Moss (19)
+
+- Dirt
+- Coarse Dirt
+- Rooted Dirt
+- Grass Block
+- Podzol
+- Mycelium
+- Dirt Path
+- Mud
+- Packed Mud
+- Mud Bricks
+- Mud Brick Stairs
+- Mud Brick Slab
+- Mud Brick Wall
+- Moss Block
+- Moss Carpet
+- Pale Moss Block
+- Pale Moss Carpet
+- Pale Hanging Moss
+- Farmland
+
+## Sand & Sandstone (26)
+
+- Sand
+- Red Sand
+- Gravel
+- Sandstone
+- Chiseled Sandstone
+- Cut Sandstone
+- Smooth Sandstone
+- Sandstone Stairs
+- Sandstone Slab
+- Sandstone Wall
+- Cut Sandstone Slab
+- Smooth Sandstone Stairs
+- Red Sandstone
+- Chiseled Red Sandstone
+- Cut Red Sandstone
+- Smooth Red Sandstone
+- Red Sandstone Stairs
+- Red Sandstone Slab
+- Red Sandstone Wall
+- Cut Red Sandstone Slab
+- Smooth Red Sandstone Stairs
+- Smooth Sandstone Slab
+- Smooth Red Sandstone Slab
+- Glass
+- Glass Pane
+- Tinted Glass
+
+## Deepslate (20)
+
+- Deepslate
+- Cobbled Deepslate
+- Polished Deepslate
+- Deepslate Bricks
+- Cracked Deepslate Bricks
+- Deepslate Tiles
+- Cracked Deepslate Tiles
+- Chiseled Deepslate
+- Cobbled Deepslate Stairs
+- Cobbled Deepslate Slab
+- Cobbled Deepslate Wall
+- Polished Deepslate Stairs
+- Polished Deepslate Slab
+- Polished Deepslate Wall
+- Deepslate Brick Stairs
+- Deepslate Brick Slab
+- Deepslate Brick Wall
+- Deepslate Tile Stairs
+- Deepslate Tile Slab
+- Deepslate Tile Wall
+
+## Tuff (14)
+
+- Tuff
+- Polished Tuff
+- Chiseled Tuff
+- Tuff Bricks
+- Chiseled Tuff Bricks
+- Tuff Stairs
+- Tuff Slab
+- Tuff Wall
+- Polished Tuff Stairs
+- Polished Tuff Slab
+- Polished Tuff Wall
+- Tuff Brick Stairs
+- Tuff Brick Slab
+- Tuff Brick Wall
+
+## Nether Terrain (26)
+
+- Netherrack
+- Soul Sand
+- Soul Soil
+- Chiseled Soulshale
+- Basalt
+- Smooth Basalt
+- Polished Basalt
+- Magma Block
+- Nether Bricks
+- Cracked Nether Bricks
+- Chiseled Nether Bricks
+- Nether Brick Stairs
+- Nether Brick Slab
+- Nether Brick Wall
+- Nether Brick Fence
+- Red Nether Bricks
+- Red Nether Brick Stairs
+- Red Nether Brick Slab
+- Red Nether Brick Wall
+- Nether Wart Block
+- Warped Wart Block
+- Glowstone
+- Shroomlight
+- Nether Wart
+- Crimson Nylium
+- Warped Nylium
+
+## Blackstone (15)
+
+- Blackstone
+- Polished Blackstone
+- Polished Blackstone Bricks
+- Cracked Polished Blackstone Bricks
+- Chiseled Polished Blackstone
+- Gilded Blackstone
+- Blackstone Stairs
+- Blackstone Slab
+- Blackstone Wall
+- Polished Blackstone Stairs
+- Polished Blackstone Slab
+- Polished Blackstone Wall
+- Polished Blackstone Brick Stairs
+- Polished Blackstone Brick Slab
+- Polished Blackstone Brick Wall
+
+## Quartz (9)
+
+- Quartz Block
+- Chiseled Quartz Block
+- Quartz Pillar
+- Quartz Bricks
+- Smooth Quartz
+- Quartz Stairs
+- Quartz Slab
+- Smooth Quartz Stairs
+- Smooth Quartz Slab
+
+## End Stone (11)
+
+- End Stone
+- End Stone Bricks
+- End Stone Brick Stairs
+- End Stone Brick Slab
+- End Stone Brick Wall
+- Purpur Block
+- Purpur Pillar
+- Purpur Stairs
+- Purpur Slab
+- Chorus Plant
+- Chorus Flower
+
+## Prismarine (11)
+
+- Prismarine
+- Prismarine Bricks
+- Dark Prismarine
+- Prismarine Stairs
+- Prismarine Brick Stairs
+- Dark Prismarine Stairs
+- Prismarine Slab
+- Prismarine Brick Slab
+- Dark Prismarine Slab
+- Prismarine Wall
+- Sea Lantern
+
+## Clay & Crystals (22)
+
+- Clay
+- Calcite
+- Calcite Stairs
+- Calcite Slab
+- Calcite Wall
+- Calcite Pillar
+- Polished Calcite
+- Polished Calcite Stairs
+- Polished Calcite Slab
+- Polished Calcite Wall
+- Polished Calcite Bricks
+- Polished Calcite Brick Stairs
+- Polished Calcite Brick Slab
+- Polished Calcite Brick Wall
+- Dripstone Block
+- Pointed Dripstone
+- Amethyst Block
+- Amethyst Cluster
+- Large Amethyst Bud
+- Medium Amethyst Bud
+- Small Amethyst Bud
+- Budding Amethyst
+
+## Copper (112)
+
+- Cut Copper
+- Exposed Cut Copper
+- Weathered Cut Copper
+- Oxidized Cut Copper
+- Waxed Cut Copper
+- Waxed Exposed Cut Copper
+- Waxed Weathered Cut Copper
+- Waxed Oxidized Cut Copper
+- Chiseled Copper
+- Exposed Chiseled Copper
+- Weathered Chiseled Copper
+- Oxidized Chiseled Copper
+- Waxed Chiseled Copper
+- Waxed Exposed Chiseled Copper
+- Waxed Weathered Chiseled Copper
+- Waxed Oxidized Chiseled Copper
+- Cut Copper Stairs
+- Exposed Cut Copper Stairs
+- Weathered Cut Copper Stairs
+- Oxidized Cut Copper Stairs
+- Waxed Cut Copper Stairs
+- Waxed Exposed Cut Copper Stairs
+- Waxed Weathered Cut Copper Stairs
+- Waxed Oxidized Cut Copper Stairs
+- Cut Copper Slab
+- Exposed Cut Copper Slab
+- Weathered Cut Copper Slab
+- Oxidized Cut Copper Slab
+- Waxed Cut Copper Slab
+- Waxed Exposed Cut Copper Slab
+- Waxed Weathered Cut Copper Slab
+- Waxed Oxidized Cut Copper Slab
+- Copper Door
+- Exposed Copper Door
+- Weathered Copper Door
+- Oxidized Copper Door
+- Waxed Copper Door
+- Waxed Exposed Copper Door
+- Waxed Weathered Copper Door
+- Waxed Oxidized Copper Door
+- Copper Trapdoor
+- Exposed Copper Trapdoor
+- Weathered Copper Trapdoor
+- Oxidized Copper Trapdoor
+- Waxed Copper Trapdoor
+- Waxed Exposed Copper Trapdoor
+- Waxed Weathered Copper Trapdoor
+- Waxed Oxidized Copper Trapdoor
+- Copper Grate
+- Exposed Copper Grate
+- Weathered Copper Grate
+- Oxidized Copper Grate
+- Waxed Copper Grate
+- Waxed Exposed Copper Grate
+- Waxed Weathered Copper Grate
+- Waxed Oxidized Copper Grate
+- Copper Chain
+- Exposed Copper Chain
+- Weathered Copper Chain
+- Oxidized Copper Chain
+- Waxed Copper Chain
+- Waxed Exposed Copper Chain
+- Waxed Weathered Copper Chain
+- Waxed Oxidized Copper Chain
+- Copper Bars
+- Exposed Copper Bars
+- Weathered Copper Bars
+- Oxidized Copper Bars
+- Waxed Copper Bars
+- Waxed Exposed Copper Bars
+- Waxed Weathered Copper Bars
+- Waxed Oxidized Copper Bars
+- Copper Lantern
+- Exposed Copper Lantern
+- Weathered Copper Lantern
+- Oxidized Copper Lantern
+- Waxed Copper Lantern
+- Waxed Exposed Copper Lantern
+- Waxed Weathered Copper Lantern
+- Waxed Oxidized Copper Lantern
+- Copper Chest
+- Exposed Copper Chest
+- Weathered Copper Chest
+- Oxidized Copper Chest
+- Waxed Copper Chest
+- Waxed Exposed Copper Chest
+- Waxed Weathered Copper Chest
+- Waxed Oxidized Copper Chest
+- Copper Golem Statue
+- Exposed Copper Golem Statue
+- Weathered Copper Golem Statue
+- Oxidized Copper Golem Statue
+- Waxed Copper Golem Statue
+- Waxed Exposed Copper Golem Statue
+- Waxed Weathered Copper Golem Statue
+- Waxed Oxidized Copper Golem Statue
+- Lightning Rod
+- Exposed Lightning Rod
+- Weathered Lightning Rod
+- Oxidized Lightning Rod
+- Waxed Lightning Rod
+- Waxed Exposed Lightning Rod
+- Waxed Weathered Lightning Rod
+- Waxed Oxidized Lightning Rod
+- Copper Bulb
+- Exposed Copper Bulb
+- Weathered Copper Bulb
+- Oxidized Copper Bulb
+- Waxed Copper Bulb
+- Waxed Exposed Copper Bulb
+- Waxed Weathered Copper Bulb
+- Waxed Oxidized Copper Bulb
+
+## Snow & Ice (17)
+
+- Snow
+- Snow Block
+- Snow Bricks
+- Snow Brick Stairs
+- Snow Brick Slab
+- Snow Brick Wall
+- Ice
+- Packed Ice
+- Chiseled Packed Ice
+- Packed Ice Bricks
+- Packed Ice Brick Stairs
+- Packed Ice Brick Slab
+- Packed Ice Brick Wall
+- Blue Ice
+- Brittle Ice
+- Ice Crystal
+- Icicle
+
+## Resin (7)
+
+- Resin Block
+- Resin Bricks
+- Chiseled Resin Bricks
+- Resin Brick Stairs
+- Resin Brick Slab
+- Resin Brick Wall
+- Resin Clump
+
+## Lanterns & Metalwork (46)
+
+- Lantern
+- Soul Lantern
+- Iron Chain
+- Scaffolding
+- Flower Pot
+- Decorated Pot
+- Item Frame
+- Bookshelf
+- Chiseled Bookshelf
+- Jukebox
+- Hay Block
+- Straw Bed
+- Bone Block
+- Honey Block
+- Honeycomb Block
+- Slime Block
+- Beehive
+- Bee Nest
+- Sponge
+- Wet Sponge
+- Crafting Table
+- Furnace
+- Blast Furnace
+- Smoker
+- Barrel
+- Chest
+- Trapped Chest
+- Enchanting Table
+- Brewing Stand
+- Cauldron
+- Anvil
+- Chipped Anvil
+- Damaged Anvil
+- Bell
+- Loom
+- Cartography Table
+- Fletching Table
+- Grindstone
+- Lectern
+- Smithing Table
+- Stonecutter
+- Composter
+- Lodestone
+- Iron Door
+- Iron Trapdoor
+- Candle
+
+## Campfires & Lights (7)
+
+- Campfire
+- Soul Campfire
+- End Rod
+- Torch
+- Soul Torch
+- Copper Torch
+- Sea Pickle
+
+## Froglights (10)
+
+- Ochre Froglight
+- Verdant Froglight
+- Pearlescent Froglight
+- Dried Ghast
+- Creaking Heart
+- Heavy Core
+- Wildflowers
+- Leaf Litter
+- Firefly Bush
+- Sulfur Spike
+
+## Coral (30)
+
+- Tube Coral Block
+- Brain Coral Block
+- Bubble Coral Block
+- Fire Coral Block
+- Horn Coral Block
+- Dead Tube Coral Block
+- Dead Brain Coral Block
+- Dead Bubble Coral Block
+- Dead Fire Coral Block
+- Dead Horn Coral Block
+- Tube Coral
+- Brain Coral
+- Bubble Coral
+- Fire Coral
+- Horn Coral
+- Dead Tube Coral
+- Dead Brain Coral
+- Dead Bubble Coral
+- Dead Fire Coral
+- Dead Horn Coral
+- Tube Coral Fan
+- Brain Coral Fan
+- Bubble Coral Fan
+- Fire Coral Fan
+- Horn Coral Fan
+- Dead Brain Coral Fan
+- Dead Bubble Coral Fan
+- Dead Fire Coral Fan
+- Dead Horn Coral Fan
+- Dead Tube Coral Fan
+
+## Sulfur (14)
+
+- Sulfur
+- Polished Sulfur
+- Sulfur Bricks
+- Chiseled Sulfur
+- Sulfur Stairs
+- Sulfur Slab
+- Sulfur Wall
+- Polished Sulfur Stairs
+- Polished Sulfur Slab
+- Polished Sulfur Wall
+- Sulfur Brick Stairs
+- Sulfur Brick Slab
+- Sulfur Brick Wall
+- Potent Sulfur
+
+## Cinnabar (13)
+
+- Cinnabar
+- Polished Cinnabar
+- Cinnabar Bricks
+- Cinnabar Stairs
+- Cinnabar Slab
+- Cinnabar Wall
+- Polished Cinnabar Stairs
+- Polished Cinnabar Slab
+- Polished Cinnabar Wall
+- Cinnabar Brick Stairs
+- Cinnabar Brick Slab
+- Cinnabar Brick Wall
+- Chiseled Cinnabar
+
+## Redstone & Mechanisms (26)
+
+- Rail
+- Powered Rail
+- Detector Rail
+- Activator Rail
+- Piston
+- Sticky Piston
+- Dispenser
+- Dropper
+- Hopper
+- Observer
+- Comparator
+- Repeater
+- Daylight Detector
+- Lever
+- Note Block
+- Redstone Lamp
+- Redstone Torch
+- Target
+- Tripwire Hook
+- Crafter
+- Stone Button
+- Stone Pressure Plate
+- Polished Blackstone Button
+- Polished Blackstone Pressure Plate
+- Light Weighted Pressure Plate
+- Heavy Weighted Pressure Plate
+
+## Sculk & Heads (14)
+
+- Sculk
+- Sculk Catalyst
+- Sculk Sensor
+- Calibrated Sculk Sensor
+- Sculk Shrieker
+- Sculk Vein
+- Creeper Head
+- Dragon Head
+- Piglin Head
+- Player Head
+- Skeleton Skull
+- Zombie Head
+- Suspicious Sand
+- Suspicious Gravel
