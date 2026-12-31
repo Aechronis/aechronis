@@ -6,9 +6,19 @@ import kotlin.test.assertEquals
 
 class QueueTiersTest {
     @Test
-    fun `a player in several groups gets the highest tier`() {
-        val player = UUID(0, 1)
+    fun `the highest priority permission wins`() {
+        assertEquals(12, queueTier(listOf("queue.priority.2", "queue.priority.12", "queue.priority.3")))
+    }
 
-        assertEquals("$player 5\n", queueTierLines(listOf(5 to setOf(player), 2 to setOf(player), 3 to emptySet())))
+    @Test
+    fun `other permissions give no tier`() {
+        assertEquals(0, queueTier(listOf("*", "queue.priority.*", "queue.priority.", "nodes.admin", "group.vip")))
+    }
+
+    @Test
+    fun `players without a tier are left out`() {
+        val ranked = UUID(0, 1)
+
+        assertEquals("$ranked 3\n", queueTierLines(mapOf(ranked to 3, UUID(0, 2) to 0)))
     }
 }
