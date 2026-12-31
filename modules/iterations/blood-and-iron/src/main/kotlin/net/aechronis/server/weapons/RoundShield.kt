@@ -24,8 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val SHIELD_HEALTH = 19f
-private const val SHIELD_BROKEN_MILLIS = 5_000L
+private const val SHIELD_HEALTH = 13f
+private const val SHIELD_BROKEN_MILLIS = 7_000L
 private const val SHIELD_UNEQUIP_MILLIS = 3_000L
 private const val SHIELD_RESET_MILLIS = 8_000L
 
@@ -42,7 +42,7 @@ internal val roundShield =
         title("Round Shield"),
         itemLore =
             listOf(
-                ability("Breaks for 5s after blocking 19 damage"),
+                ability("Breaks for 7s after blocking 13 damage"),
                 ability("Recovers after 8s without a block"),
                 ability("Cannot be used with a Hand Axe or Long Bow"),
             ),

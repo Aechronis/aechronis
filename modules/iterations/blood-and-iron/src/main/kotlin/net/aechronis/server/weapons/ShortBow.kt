@@ -6,7 +6,7 @@ import net.kyori.adventure.text.format.NamedTextColor
 internal val shortBow =
     bow(
         name = "shortbow",
-        label = "Mongol Short Bow",
+        label = "Short Bow",
         // From a shooter in light armor, full draws kill light, medium and heavy armor in 9, 9 and 13 hits.
         damage = 3.7F,
         mediumMultiplier = 1.4F,
