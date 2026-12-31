@@ -109,7 +109,7 @@ private fun playShieldSound(
 }
 
 /** Lowers the shield and keeps it unusable for at least [millis]; never shortens a longer cooldown. */
-private fun disableShield(
+internal fun disableShield(
     player: Player,
     millis: Long,
 ) {

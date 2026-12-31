@@ -23,23 +23,35 @@ import net.aechronis.server.weapons.bracePike
 import net.aechronis.server.weapons.chargeLance
 import net.aechronis.server.weapons.countChainHit
 import net.aechronis.server.weapons.enchantStrengths
+import net.aechronis.server.weapons.holdLance
+import net.aechronis.server.weapons.lockLanceShield
 import net.aechronis.server.weapons.onHandAxeHit
+import net.aechronis.server.weapons.onLanceBlockInteract
 import net.aechronis.server.weapons.onPernachHit
 import net.aechronis.server.weapons.onPikeHit
 import net.aechronis.server.weapons.onProjectileHit
 import net.aechronis.server.weapons.onSpearHit
+import net.aechronis.server.weapons.poseLance
 import net.aechronis.server.weapons.roundShieldNodes
+import net.aechronis.server.weapons.thrustLance
 import net.aechronis.server.weapons.unequipOffHandLance
+import net.aechronis.server.weapons.updateLance
 import net.aechronis.server.weapons.weapons
 import net.kyori.adventure.resource.ResourcePackInfo
 import net.minestom.server.MinecraftServer
+import net.minestom.server.entity.Player
+import net.minestom.server.entity.PlayerHand
 import net.minestom.server.entity.attribute.Attribute
 import net.minestom.server.event.EventNode
+import net.minestom.server.event.entity.EntityAttackEvent
 import net.minestom.server.event.entity.EntityDamageEvent
 import net.minestom.server.event.item.PlayerBeginItemUseEvent
 import net.minestom.server.event.item.PlayerFinishItemUseEvent
+import net.minestom.server.event.player.PlayerBlockInteractEvent
+import net.minestom.server.event.player.PlayerHandAnimationEvent
 import net.minestom.server.event.player.PlayerSpawnEvent
 import net.minestom.server.event.player.PlayerTickEvent
+import net.minestom.server.event.player.PlayerUseItemEvent
 import java.net.URI
 
 private const val MAX_HEALTH = 40.0
@@ -88,11 +100,18 @@ class BloodAndIronModule : AechronisModule {
         events.addListener(PlayerTickEvent::class.java) {
             bracePike(it.player)
             unequipOffHandLance(it.player)
+            updateLance(it.player)
+            lockLanceShield(it.player)
             chargeLance(it.player)
+            poseLance(it.player)
             applySpeedEffects(it.player)
             lockBandage(it.player)
             showBandageProgress(it.player)
         }
+        events.addListener(EntityAttackEvent::class.java) { event -> (event.entity as? Player)?.let(::thrustLance) }
+        events.addListener(PlayerHandAnimationEvent::class.java) { if (it.hand == PlayerHand.MAIN) thrustLance(it.player) }
+        events.addListener(PlayerUseItemEvent::class.java) { if (it.hand == PlayerHand.MAIN) holdLance(it.player) }
+        events.addListener(PlayerBlockInteractEvent::class.java, ::onLanceBlockInteract)
         events.addListener(PlayerBeginItemUseEvent::class.java, ::refuseBandage)
         events.addListener(PlayerSpawnEvent::class.java, ::forgetBandageLock)
         events.addListener(PlayerFinishItemUseEvent::class.java, ::onBandageUsed)
