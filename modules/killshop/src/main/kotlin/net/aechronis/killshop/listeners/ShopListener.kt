@@ -36,6 +36,7 @@ object ShopListener {
         if (slot < 0 || slot >= items.size) return
 
         val shopItem = items[slot]
+        if (shopItem.itemStack.isAir) return
         val now = System.currentTimeMillis()
         val cooldowns = KillShop.playerCooldowns.getOrPut(player.uuid) { ConcurrentHashMap() }
         val expiry = cooldowns[slot]

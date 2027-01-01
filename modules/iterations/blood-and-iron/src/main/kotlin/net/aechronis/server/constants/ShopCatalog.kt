@@ -2,6 +2,7 @@ package net.aechronis.server.constants
 
 import net.aechronis.bundles.objects.Bundle
 import net.aechronis.combat.objects.ArmorPiece
+import net.aechronis.horses.objects.HorseType
 import net.aechronis.killshop.objects.ShopItem
 import net.aechronis.server.items.bandage
 import net.aechronis.server.weapons.bastardSword
@@ -25,6 +26,7 @@ import net.minestom.server.item.Material
 /** `/shop` stock. Kits are bundles that unpack into fixed player inventory slots. */
 object ShopCatalog {
     private const val OFF_HAND_SLOT = 45
+    private const val ROW_SIZE = 9
 
     val items: List<ShopItem> by lazy {
         val arrows = ItemStack.of(Material.ARROW, 64)
@@ -54,32 +56,48 @@ object ShopCatalog {
                     OFF_HAND_SLOT to roundShield.toItemStack(),
                 ),
             )
-        val free =
-            listOf(
-                lightKit,
-                mediumKit,
-                spear.toItemStack(),
-                swordbreaker.toItemStack(),
-                pike.toItemStack(),
-                arrows,
-                bandage.toItemStack().withAmount(16),
-                steak,
-                ItemStack.of(Material.SADDLE),
-                // free until siege ammo gets a crafting recipe
-                SiegeEngines.ballistaBolt.toItemStack().withAmount(16),
-                SiegeEngines.catapultStone.toItemStack().withAmount(16),
-            )
-        val priced =
-            listOf(
-                kit("Heavy Set", Armor.heavy) to 1,
-                longBow.toItemStack() to 1,
+        // One chest row per category. The number is the cost in kill points.
+        listOf(
+            // kits
+            row(lightKit to 0, mediumKit to 0, kit("Heavy Set", Armor.heavy) to 1),
+            // melee
+            row(
+                spear.toItemStack() to 0,
+                swordbreaker.toItemStack() to 0,
+                pike.toItemStack() to 0,
                 bastardSword.toItemStack() to 1,
                 handAxe.toItemStack() to 1,
                 pernach.toItemStack() to 2,
                 shestoper.toItemStack() to 3,
-                lance.toItemStack() to 3,
-            )
-        (free.map { it to 0 } + priced).map { (item, cost) -> ShopItem(item, cooldownTicks = 0, cost = cost) }
+            ),
+            // bow and supplies
+            row(longBow.toItemStack() to 1, arrows to 0, bandage.toItemStack().withAmount(16) to 0, steak to 0),
+            // cavalry
+            row(
+                ItemStack.of(Material.SADDLE) to 0,
+                HorseType.SHIRE.egg() to 1,
+                HorseType.ARABIAN.egg() to 2,
+                HorseType.THOROUGHBRED.egg() to 3,
+                lance.toItemStack() to 5,
+            ),
+            // siege; ammo is free until it gets a crafting recipe
+            row(
+                SiegeEngines.batteringRam.toItemStack() to 5,
+                SiegeEngines.ballista.toItemStack() to 8,
+                SiegeEngines.catapult.toItemStack() to 12,
+                SiegeEngines.ballistaBolt.toItemStack().withAmount(16) to 0,
+                SiegeEngines.catapultStone.toItemStack().withAmount(16) to 0,
+            ),
+        ).flatten()
+    }
+
+    /** One chest row with [stock] centered and empty slots around it. */
+    private fun row(vararg stock: Pair<ItemStack, Int>): List<ShopItem> {
+        val gap = ShopItem(ItemStack.AIR, cooldownTicks = 0, cost = 0)
+        val left = (ROW_SIZE - stock.size) / 2
+        return List(left) { gap } +
+            stock.map { (item, cost) -> ShopItem(item, cooldownTicks = 0, cost = cost) } +
+            List(ROW_SIZE - left - stock.size) { gap }
     }
 
     private fun kit(

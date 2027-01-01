@@ -53,6 +53,7 @@ object KillShop {
         points: Int,
         cooldownRemainingMs: Long,
     ): ItemStack {
+        if (shopItem.itemStack.isAir) return shopItem.itemStack
         val canAfford = points >= shopItem.cost
         val onCooldown = cooldownRemainingMs > 0
 

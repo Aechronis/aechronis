@@ -32,7 +32,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Before armor, at full charge and [FULL_SPEED]. */
-private const val CHARGE_DAMAGE = 35.0
+internal const val CHARGE_DAMAGE = 27.0
 private const val FULL_CHARGE_TICKS = 60
 
 /** Blocks per second for full damage: a Thoroughbred's gallop. */
@@ -104,7 +104,7 @@ internal val lance: Melee =
             listOf(
                 ability("Hold right click on a galloping horse to charge"),
                 ability("Left click to strike with the charge"),
-                ability("Up to 35 damage from 3s of charge and top speed"),
+                ability("Up to 27 damage from 3s of charge and top speed"),
                 ability("Hits one target ahead of you per click"),
                 ability("A missed click locks the lance for 1s"),
                 ability("Charged hits dismount riders"),
