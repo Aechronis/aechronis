@@ -71,7 +71,13 @@ object ShopCatalog {
                 shestoper.toItemStack() to 3,
             ),
             // bow and supplies
-            row(longBow.toItemStack() to 1, arrows to 0, bandage.toItemStack().withAmount(16) to 0, steak to 0),
+            row(
+                longBow.toItemStack() to 1,
+                arrows to 0,
+                bandage.toItemStack().withAmount(16) to 0,
+                steak to 0,
+                ItemStack.of(Material.OAK_FENCE, 16) to 0,
+            ),
             // cavalry
             row(
                 ItemStack.of(Material.SADDLE) to 0,
