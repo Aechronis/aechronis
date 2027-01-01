@@ -42,6 +42,8 @@ private val DEFAULTS =
     # Offered on the waiting server. Keep equal to the main server's pack so it is downloaded once. Blank for none.
     resource-pack=https://cdn.modrinth.com/data/hJAzl1Bs/versions/lk2oxwrP/Excalibur_V26.3_01.zip
     resource-pack-sha1=97348d602be6def05fdfa9eee339ac64be5badd6
+    # true lets players without a paid account join with a password. Paid names are still verified by Mojang.
+    cracked-players=false
     """.trimIndent() + "\n"
 
 private const val KEEP_PLACE_MILLIS = 120_000L
@@ -58,6 +60,7 @@ class QueuePlugin
         private val config = Properties()
         private lateinit var tiers: Tiers
         private lateinit var queue: Queue
+        private lateinit var logins: Logins
 
         private var connecting: UUID? = null
 
@@ -96,6 +99,11 @@ class QueuePlugin
                 JoinCommand(),
             )
 
+            logins =
+                Logins(this, proxy, config.getProperty("cracked-players").toBoolean(), directory.resolve("accounts.properties"), ::welcome)
+            logins.register()
+            proxy.eventManager.register(this, logins)
+
             val rate = config.getProperty("rate").toDouble()
             require(rate > 0 && rate <= 1000) { "rate must be above 0 and at most 1000" }
             repeat(Duration.ofMillis((1000 / rate).toLong())) { admitNext() }
@@ -106,6 +114,14 @@ class QueuePlugin
         @Subscribe
         fun onPreConnect(event: ServerPreConnectEvent) {
             val player = event.player
+            // Without a password nobody gets past the waiting server, not even when it goes down.
+            if (logins.isPending(player)) {
+                // Denied, not redirected: with the waiting server down a redirect and Velocity's fallback would loop.
+                if (event.originalServer.serverInfo.name != config.getProperty("waiting-server")) {
+                    event.result = ServerPreConnectEvent.ServerResult.denied()
+                }
+                return
+            }
             val target =
                 event.result.server
                     .orElse(null)
@@ -130,15 +146,7 @@ class QueuePlugin
             synchronized(lock) { stranded.remove(player.uniqueId) }
             if (isWaiting(player)) {
                 offerResourcePack(player)
-                player.sendMessage(
-                    Component
-                        .text("Look around, then ", NamedTextColor.GOLD)
-                        .append(
-                            Component
-                                .text("[Join server]", NamedTextColor.GREEN, TextDecoration.BOLD)
-                                .clickEvent(ClickEvent.runCommand("/join")),
-                        ).append(Component.text(" or type /join.", NamedTextColor.GOLD)),
-                )
+                if (logins.isPending(player)) logins.prompt(player) else welcome(player)
             } else {
                 synchronized(lock) { queue.remove(player.uniqueId) }
             }
@@ -154,6 +162,18 @@ class QueuePlugin
             }
         }
 
+        private fun welcome(player: Player) {
+            player.sendMessage(
+                Component
+                    .text("Look around, then ", NamedTextColor.GOLD)
+                    .append(
+                        Component
+                            .text("[Join server]", NamedTextColor.GREEN, TextDecoration.BOLD)
+                            .clickEvent(ClickEvent.runCommand("/join")),
+                    ).append(Component.text(" or type /join.", NamedTextColor.GOLD)),
+            )
+        }
+
         private fun offerResourcePack(player: Player) {
             val pack = resourcePack ?: return
             if (player.appliedResourcePacks.any { it.id == pack.id() }) return
@@ -165,6 +185,10 @@ class QueuePlugin
                 val player = invocation.source() as? Player ?: return
                 if (!isWaiting(player)) {
                     player.sendMessage(Component.text("You can only queue from the waiting server.", NamedTextColor.RED))
+                    return
+                }
+                if (logins.isPending(player)) {
+                    player.sendMessage(Component.text("Log in first.", NamedTextColor.RED))
                     return
                 }
                 synchronized(lock) { queue.join(player.uniqueId, System.currentTimeMillis()) }
@@ -230,6 +254,7 @@ class QueuePlugin
                 val index = positions[player.uniqueId]
                 val text =
                     when {
+                        logins.isPending(player) -> "Log in to play"
                         index == null -> "Type /join to play"
                         mainUp -> "Queue position ${index + 1} of ${order.size}"
                         else -> "Server is restarting. You are in the queue."
