@@ -29,10 +29,8 @@ import net.aechronis.server.weapons.bracePike
 import net.aechronis.server.weapons.chargeLance
 import net.aechronis.server.weapons.countChainHit
 import net.aechronis.server.weapons.enchantStrengths
-import net.aechronis.server.weapons.holdLance
 import net.aechronis.server.weapons.lockLanceShield
 import net.aechronis.server.weapons.onHandAxeHit
-import net.aechronis.server.weapons.onLanceBlockInteract
 import net.aechronis.server.weapons.onPernachHit
 import net.aechronis.server.weapons.onPikeHit
 import net.aechronis.server.weapons.onProjectileHit
@@ -54,11 +52,9 @@ import net.minestom.server.event.entity.EntityDamageEvent
 import net.minestom.server.event.inventory.InventoryPreClickEvent
 import net.minestom.server.event.item.PlayerBeginItemUseEvent
 import net.minestom.server.event.item.PlayerFinishItemUseEvent
-import net.minestom.server.event.player.PlayerBlockInteractEvent
 import net.minestom.server.event.player.PlayerHandAnimationEvent
 import net.minestom.server.event.player.PlayerSpawnEvent
 import net.minestom.server.event.player.PlayerTickEvent
-import net.minestom.server.event.player.PlayerUseItemEvent
 import java.net.URI
 
 private const val MAX_HEALTH = 40.0
@@ -147,8 +143,6 @@ class BloodAndIronModule : AechronisModule {
         }
         events.addListener(EntityAttackEvent::class.java) { event -> (event.entity as? Player)?.let(::thrustLance) }
         events.addListener(PlayerHandAnimationEvent::class.java) { if (it.hand == PlayerHand.MAIN) thrustLance(it.player) }
-        events.addListener(PlayerUseItemEvent::class.java) { if (it.hand == PlayerHand.MAIN) holdLance(it.player) }
-        events.addListener(PlayerBlockInteractEvent::class.java, ::onLanceBlockInteract)
         events.addListener(PlayerBeginItemUseEvent::class.java, ::refuseBandage)
         events.addListener(PlayerSpawnEvent::class.java, ::forgetBandageLock)
         events.addListener(PlayerFinishItemUseEvent::class.java, ::onBandageUsed)

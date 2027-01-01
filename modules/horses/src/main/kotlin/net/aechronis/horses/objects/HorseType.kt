@@ -10,7 +10,7 @@ import net.minestom.server.tag.Tag
 
 /**
  * Breeds with fixed stats and no breeding. Horses without a type keep random stats and can be bred.
- * [jump] is vanilla's jump strength: 0.7 clears about 3 blocks, 0 cannot jump.
+ * [jump] is vanilla's jump strength: 0.57 clears 2 blocks, 0.7 clears 3 and 0.82 clears 4.
  */
 enum class HorseType(
     val displayName: String,
@@ -21,9 +21,9 @@ enum class HorseType(
     private val description: String,
 ) {
     WILD("Wild Horse", 8.0, 0.7, 24.0, HorseMeta.Variant.BROWN, "Roams the grasslands"),
-    SHIRE("Shire", 9.5, 0.7, 40.0, HorseMeta.Variant.BLACK, "Sturdy and dependable"),
-    ARABIAN("Arabian", 13.0, 0.9, 30.0, HorseMeta.Variant.WHITE, "Fast, and the best jumper"),
-    THOROUGHBRED("Thoroughbred", 15.0, 0.0, 30.0, HorseMeta.Variant.CHESTNUT, "The fastest horse, but cannot jump"),
+    SHIRE("Shire", 9.5, 0.57, 40.0, HorseMeta.Variant.BLACK, "Sturdy and dependable"),
+    ARABIAN("Arabian", 13.0, 0.7, 30.0, HorseMeta.Variant.WHITE, "Fast and agile"),
+    THOROUGHBRED("Thoroughbred", 15.0, 0.82, 30.0, HorseMeta.Variant.CHESTNUT, "The fastest horse and best jumper"),
     ;
 
     /** An egg that places a full-grown horse of this type. */

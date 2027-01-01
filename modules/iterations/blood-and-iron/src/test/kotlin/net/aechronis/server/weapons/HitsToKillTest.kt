@@ -122,7 +122,7 @@ class HitsToKillTest {
     fun lanceChargeOnHeavyArmor() {
         // top speeds of the Arabian and the Thoroughbred, and hits to kill at full charge
         for ((speed, expected) in listOf(13.0 to 3, 15.0 to 2)) {
-            val damage = (CHARGE_DAMAGE * lancePower(ticks = 60, speed = speed)).toFloat()
+            val damage = (CHARGE_DAMAGE * lancePower(ticks = FULL_CHARGE_TICKS, speed = speed)).toFloat()
             val taken = ArmorPiece.reduceDamage(player(Armor.heavy), damage, bypassesArmor = false)
             assertEquals(expected, hitsToKill(taken), "speed $speed")
         }

@@ -8,8 +8,10 @@ import net.aechronis.combat.utils.Ray
 import net.aechronis.horses.managers.Horses
 import net.kyori.adventure.sound.Sound
 import net.kyori.adventure.text.Component
+import net.kyori.adventure.text.TextComponent
 import net.kyori.adventure.text.format.NamedTextColor
 import net.kyori.adventure.text.format.TextColor
+import net.kyori.adventure.text.format.TextDecoration
 import net.minestom.server.component.DataComponents
 import net.minestom.server.coordinate.Pos
 import net.minestom.server.coordinate.Vec
@@ -18,8 +20,6 @@ import net.minestom.server.entity.EntityType
 import net.minestom.server.entity.GameMode
 import net.minestom.server.entity.LivingEntity
 import net.minestom.server.entity.Player
-import net.minestom.server.entity.PlayerHand
-import net.minestom.server.event.player.PlayerBlockInteractEvent
 import net.minestom.server.item.ItemStack
 import net.minestom.server.item.component.CustomModelData
 import net.minestom.server.item.component.SwingAnimation
@@ -31,9 +31,12 @@ import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** A speed reading above this share of the recent highest is taken for unevenness, not slowing down. */
+private const val STEADY_MIN_SHARE = 0.8
+
 /** Before armor, at full charge and [FULL_SPEED]. */
 internal const val CHARGE_DAMAGE = 27.0
-private const val FULL_CHARGE_TICKS = 60
+internal const val FULL_CHARGE_TICKS = 120
 
 /** Blocks per second for full damage: a Thoroughbred's gallop. */
 private const val FULL_SPEED = 15.0
@@ -45,22 +48,17 @@ private const val MIN_SPEED = 4.0
 private const val MIN_POWER = 0.15
 
 // The lance hits whoever is in a lane straight ahead of the horse, whatever the rider's pitch.
-private const val LANCE_REACH = 4.5
+private const val LANCE_REACH = 5.0
 private const val LANE_HALF_WIDTH = 0.5
 private const val LANE_BELOW = 1.0
 private const val LANE_ABOVE = 3.0
 
-/** How long the client shows the stab of a lance that is not lowered. */
-private const val STAB_TICKS = 10
+// The lance is always shown lowered, so the client's own stab, which would swing it out of place, is off.
+private val NO_SWING = SwingAnimation(SwingAnimation.Type.NONE, 10)
 
-// The frames of items/lance.json: from upright through lowered, and pushed forward by a click.
-private const val LOWERED_FRAME = 5
-private const val THRUST_FRAME = 6
-private const val FRAME_TICKS = 2L
+/** The custom model data of items/lance.json that shows the lance pushed forward by a click. */
+private const val THRUST_FRAME = 6F
 private const val THRUST_TICKS = 4L
-
-/** How long a right click counts as held. The client repeats it every 4 ticks, which can arrive unevenly. */
-private const val HOLD_TICKS = 10L
 
 /** Swings this close together come from one click: hitting someone sends both an attack and a swing. */
 private const val SAME_CLICK_TICKS = 1L
@@ -75,7 +73,7 @@ private const val SHIELD_LOCK_TICKS = 5L
 // Clients often send two moves on one tick and none on the next, so this spans an even number of ticks.
 private const val SPEED_SAMPLE_TICKS = 10
 internal const val METER_TICKS = 2
-internal const val METER_SEGMENTS = 12
+internal const val METER_SEGMENTS = 20
 internal val METER_EMPTY = TextColor.color(0x3A3A3A)
 internal val METER_START = TextColor.color(0x9C5A2B)
 internal val METER_END = TextColor.color(0xFFD75E)
@@ -102,9 +100,9 @@ internal val lance: Melee =
         itemName = title("Lance"),
         itemLore =
             listOf(
-                ability("Hold right click on a galloping horse to charge"),
+                ability("Gallop with it in your main hand to charge"),
                 ability("Left click to strike with the charge"),
-                ability("Up to 27 damage from 3s of charge and top speed"),
+                ability("Up to 27 damage from 6s of charge and top speed"),
                 ability("Hits one target ahead of you per click"),
                 ability("A missed click locks the lance for 1s"),
                 ability("Charged hits dismount riders"),
@@ -122,7 +120,7 @@ internal val lance: Melee =
             super
                 .toItemStack()
                 .withMaxStackSize(1)
-                .with(DataComponents.ATTACK_ANIMATION, SwingAnimation(SwingAnimation.Type.STAB, STAB_TICKS))
+                .with(DataComponents.ATTACK_ANIMATION, NO_SWING)
     }
 
 private class Charge {
@@ -132,9 +130,9 @@ private class Charge {
     /** Until which of the rider's ticks a drop costs no speed. */
     var droppingUntil = 0L
     val positions = ArrayDeque<Pos>()
+    val speeds = ArrayDeque<Double>()
 
-    /** On which of the rider's ticks right click was last seen held, and they last swung. */
-    var heldAt = 0L
+    /** On which of the rider's ticks they last swung. */
     var swungAt = Long.MIN_VALUE / 2
 
     /** Until which of the rider's ticks the lance is shown pushed forward. */
@@ -152,11 +150,25 @@ private class Charge {
 
 private val charges = WeakHashMap<Player, Charge>()
 
-/** Share of [CHARGE_DAMAGE] dealt after holding for [ticks] at [speed] blocks per second. */
+/** Share of [CHARGE_DAMAGE] dealt after charging for [ticks] at [speed] blocks per second. */
 internal fun lancePower(
     ticks: Int,
     speed: Double,
 ): Double = (ticks.toDouble() / FULL_CHARGE_TICKS).coerceIn(0.0, 1.0) * (speed / FULL_SPEED).coerceIn(0.0, 1.0)
+
+/**
+ * The highest of the last few readings, this one included: moves arrive unevenly even on a straight gallop, which would
+ * make the meter flicker. A reading far below that is a real slowdown and counts at once. Keeps [recent] up to date.
+ */
+internal fun steadySpeed(
+    recent: ArrayDeque<Double>,
+    measured: Double,
+): Double {
+    recent.addLast(measured)
+    if (recent.size > SPEED_SAMPLE_TICKS) recent.removeFirst()
+    val highest = recent.max()
+    return if (measured < highest * STEADY_MIN_SHARE) measured else highest
+}
 
 /** The speed a charge counts with: a horse [dropping] off a ledge keeps the speed it had [before]. */
 internal fun chargeSpeed(
@@ -165,31 +177,19 @@ internal fun chargeSpeed(
     dropping: Boolean,
 ): Double = if (dropping && measured >= before * DROP_MIN_SPEED) maxOf(measured, before) else measured
 
-/** Right click starts a rider's charge, and keeps it while held. */
-internal fun holdLance(player: Player) {
-    if (Horses.isHorse(player.vehicle) && isWielding(player)) charges.getOrPut(player, ::Charge).heldAt = player.aliveTicks
-}
-
-/** Riding past a door with right click held does not open it. */
-internal fun onLanceBlockInteract(event: PlayerBlockInteractEvent) {
-    if (event.hand != PlayerHand.MAIN || event.player !in charges) return
-    event.isCancelled = true
-    holdLance(event.player)
-}
-
-/** Builds up a rider's charge while they hold right click. Runs every player tick. */
+/** Builds up a rider's charge while they hold the lance. Runs every player tick. */
 internal fun chargeLance(player: Player) {
-    val charge = charges[player] ?: return
     val horse = Mounts.mount(player)?.takeIf(Horses::isHorse)
-    if (horse == null || player.isDead || !isWielding(player) || player.aliveTicks - charge.heldAt > HOLD_TICKS) {
-        charges.remove(player)
-        player.sendActionBar(Component.empty())
+    if (horse == null || player.isDead || !isWielding(player)) {
+        if (charges.remove(player) != null) player.sendActionBar(Component.empty())
         return
     }
+    val charge = charges.getOrPut(player, ::Charge)
 
     val lastY = charge.positions.lastOrNull()?.y()
     if (lastY != null && horse.position.y() < lastY) charge.droppingUntil = player.aliveTicks + DROP_TICKS
-    val measured = groundSpeed(charge.positions, horse.position).coerceAtMost(Horses.topSpeed(horse))
+    val raw = groundSpeed(charge.positions, horse.position).coerceAtMost(Horses.topSpeed(horse))
+    val measured = steadySpeed(charge.speeds, raw)
     val speed = chargeSpeed(measured, charge.speed, player.aliveTicks < charge.droppingUntil)
     charge.speed = speed
     charge.ticks = if (speed < MIN_SPEED) 0 else charge.ticks + 1
@@ -265,51 +265,32 @@ internal fun lockLanceShield(player: Player) {
     if (player.isUsingItem || player.aliveTicks % SHIELD_LOCK_TICKS == 0L) disableShield(player, SHIELD_LOCK_MILLIS)
 }
 
-/**
- * Lowers the lance frame by frame while right click is held, and raises it again after. The client only does that for
- * an item in use, and then drops left clicks. Runs every player tick, after [chargeLance].
- */
+/** Shows a clicked lance pushed forward. Runs every player tick, after [chargeLance]. */
 internal fun poseLance(player: Player) {
     val held = player.itemInMainHand
     if (Item.getFromItemStack(held) !== lance) return
-    val frame =
-        held
-            .get(DataComponents.CUSTOM_MODEL_DATA)
-            ?.floats()
-            ?.firstOrNull()
-            ?.toInt() ?: 0
-    val charge = charges[player]
-    val next =
-        when {
-            charge != null && player.aliveTicks < charge.thrustUntil -> THRUST_FRAME
-            frame == THRUST_FRAME -> LOWERED_FRAME
-            player.aliveTicks % FRAME_TICKS != 0L -> frame
-            charge != null -> minOf(frame + 1, LOWERED_FRAME)
-            else -> maxOf(frame - 1, 0)
-        }
-    if (next == frame) return
-    // The client's own stab would swing a lowered lance out of place, so the thrust is a frame too.
-    val swing = if (next == 0) SwingAnimation.Type.STAB else SwingAnimation.Type.NONE
-    val posed = held.with(DataComponents.ATTACK_ANIMATION, SwingAnimation(swing, STAB_TICKS))
+    val thrusting = player.aliveTicks < (charges[player]?.thrustUntil ?: 0L)
+    if (thrusting == held.has(DataComponents.CUSTOM_MODEL_DATA)) return
     player.itemInMainHand =
-        if (next == 0) {
-            posed.without(DataComponents.CUSTOM_MODEL_DATA)
-        } else {
-            posed.with(
+        if (thrusting) {
+            held.with(
                 DataComponents.CUSTOM_MODEL_DATA,
-                CustomModelData(listOf(next.toFloat()), emptyList(), emptyList(), emptyList()),
+                CustomModelData(listOf(THRUST_FRAME), emptyList(), emptyList(), emptyList()),
             )
+        } else {
+            held.without(DataComponents.CUSTOM_MODEL_DATA)
         }
 }
 
-/** Lances from before left click struck still couch on right click, which drops left clicks. */
+/** Older lances couch on right click, which drops left clicks, or play the client's stab, which swings a lowered lance out of place. */
 internal fun updateLance(player: Player) {
     val held = player.itemInMainHand
-    if (!held.has(DataComponents.KINETIC_WEAPON) || Item.getFromItemStack(held) !== lance) return
+    if (Item.getFromItemStack(held) !== lance) return
+    if (!held.has(DataComponents.KINETIC_WEAPON) && held.get(DataComponents.ATTACK_ANIMATION) == NO_SWING) return
     player.itemInMainHand =
         held
             .without(DataComponents.KINETIC_WEAPON)
-            .with(DataComponents.ATTACK_ANIMATION, SwingAnimation(SwingAnimation.Type.STAB, STAB_TICKS))
+            .with(DataComponents.ATTACK_ANIMATION, NO_SWING)
             .withLore(lance.itemLore)
 }
 
@@ -387,23 +368,35 @@ private fun laneDistance(
     return hypot(ahead - half, aside)
 }
 
-/** A lance filling from the grip up, bronze to gold. It is gray until charged enough to hit, and while [locked]. */
+/** The lance's momentum out of 100, bronze to gold. Gray until enough to hit, and while [locked]. */
 private fun meter(
     power: Double,
     locked: Boolean,
 ): Component {
     val armed = power >= MIN_POWER && !locked
-    val bar = Component.text()
+    val color = if (armed) METER_END else NamedTextColor.GRAY
+    return meterBar(power.toFloat(), armed)
+        .append(Component.text(" ${(power * 100).roundToInt()}", color, TextDecoration.BOLD))
+        .build()
+}
+
+/** A bar of blocks between brackets, turning all gold once full. */
+internal fun meterBar(
+    progress: Float,
+    lit: Boolean,
+): TextComponent.Builder {
+    val edge = if (lit && progress >= 1F) METER_END else METER_EMPTY
+    val bar = Component.text().append(Component.text("❰ ", edge))
     repeat(METER_SEGMENTS) { segment ->
         val full =
-            if (armed) TextColor.lerp(segment / (METER_SEGMENTS - 1F), METER_START, METER_END) else NamedTextColor.GRAY
-        // The segment being filled fades in, so the bar grows smoothly.
-        val fill = (power * METER_SEGMENTS - segment).coerceIn(0.0, 1.0).toFloat()
-        bar.append(Component.text("■", TextColor.lerp(fill, METER_EMPTY, full)))
+            when {
+                !lit -> NamedTextColor.GRAY
+                progress >= 1F -> METER_END
+                else -> TextColor.lerp(segment / (METER_SEGMENTS - 1F), METER_START, METER_END)
+            }
+        // The block being filled fades in, so the bar grows smoothly.
+        val fill = (progress * METER_SEGMENTS - segment).coerceIn(0F, 1F)
+        bar.append(Component.text("▮", TextColor.lerp(fill, METER_EMPTY, full)))
     }
-    val damage = (CHARGE_DAMAGE * power).roundToInt().toString().padStart(2)
-    return bar
-        .append(Component.text("▶", if (armed) METER_END else METER_EMPTY))
-        .append(Component.text(" $damage", if (armed) METER_END else NamedTextColor.GRAY))
-        .build()
+    return bar.append(Component.text(" ❱", edge))
 }

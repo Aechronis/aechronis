@@ -7,7 +7,6 @@ import net.aechronis.combat.utils.Mounts
 import net.aechronis.horses.managers.Horses
 import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.format.NamedTextColor
-import net.kyori.adventure.text.format.TextColor
 import net.minestom.server.component.DataComponents
 import net.minestom.server.entity.EntityType
 import net.minestom.server.entity.EquipmentSlotGroup
@@ -67,14 +66,9 @@ internal val bracingTicks = WeakHashMap<Player, Long>()
 
 /** The lance's charge bar, filling while the pike is being braced. */
 private fun braceMeter(progress: Float): Component {
-    val bar = Component.text()
-    repeat(METER_SEGMENTS) {
-        val full = TextColor.lerp(it / (METER_SEGMENTS - 1F), METER_START, METER_END)
-        val fill = (progress * METER_SEGMENTS - it).coerceIn(0F, 1F)
-        bar.append(Component.text("■", TextColor.lerp(fill, METER_EMPTY, full)))
-    }
+    val bar = meterBar(progress, lit = true)
     val braced = progress >= 1F
-    val label = if (braced) "▶ Braced" else "▶ Bracing"
+    val label = if (braced) " Braced" else " Bracing"
     return bar.append(Component.text(label, if (braced) METER_END else NamedTextColor.GRAY)).build()
 }
 
