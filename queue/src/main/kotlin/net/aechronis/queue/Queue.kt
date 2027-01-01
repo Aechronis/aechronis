@@ -52,9 +52,12 @@ class Queue(
         return present().sortedWith(priority).map { it.key }
     }
 
-    fun next(now: Long): UUID? {
+    fun next(
+        now: Long,
+        busy: Set<UUID> = emptySet(),
+    ): UUID? {
         expire(now)
-        return present().filter { it.value.retryAt <= now }.minWithOrNull(priority)?.key
+        return present().filter { it.value.retryAt <= now && it.key !in busy }.minWithOrNull(priority)?.key
     }
 
     private val priority = compareByDescending<Map.Entry<UUID, Entry>> { tier(it.key) }.thenBy { it.value.arrival }

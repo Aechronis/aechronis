@@ -33,6 +33,14 @@ class QueueTest {
     }
 
     @Test
+    fun `players already connecting are passed over`() {
+        queue.join(early, 0)
+        queue.join(late, 0)
+
+        assertEquals(late, queue.next(0, setOf(early)))
+    }
+
+    @Test
     fun `a delayed player does not hold up the queue`() {
         queue.join(early, 0)
         queue.join(late, 0)

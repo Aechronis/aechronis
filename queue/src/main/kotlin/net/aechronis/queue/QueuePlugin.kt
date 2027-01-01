@@ -32,6 +32,8 @@ private val DEFAULTS =
     """
     # Players let into the main server per second.
     rate=2
+    # Players who may be joining at once, so one slow resource pack load does not hold up the rest.
+    max-connecting=10
     # Server names from velocity.toml.
     waiting-server=limbo
     main-server=main
@@ -62,7 +64,8 @@ class QueuePlugin
         private lateinit var queue: Queue
         private lateinit var logins: Logins
 
-        private var connecting: UUID? = null
+        private val connecting = HashSet<UUID>()
+        private var maxConnecting = 0
 
         /** Lost their waiting server, so Velocity may move them straight on rather than disconnect them. */
         private val stranded = HashSet<UUID>()
@@ -104,6 +107,8 @@ class QueuePlugin
             logins.register()
             proxy.eventManager.register(this, logins)
 
+            maxConnecting = config.getProperty("max-connecting").toInt()
+            require(maxConnecting > 0) { "max-connecting must be above 0" }
             val rate = config.getProperty("rate").toDouble()
             require(rate > 0 && rate <= 1000) { "rate must be above 0 and at most 1000" }
             repeat(Duration.ofMillis((1000 / rate).toLong())) { admitNext() }
@@ -128,7 +133,7 @@ class QueuePlugin
                     ?.serverInfo
                     ?.name
             if (target != config.getProperty("main-server") || !isWaiting(player)) return
-            synchronized(lock) { if (connecting == player.uniqueId || player.uniqueId in stranded) return }
+            synchronized(lock) { if (player.uniqueId in connecting || player.uniqueId in stranded) return }
             event.result = ServerPreConnectEvent.ServerResult.denied()
             player.sendMessage(Component.text("Type /join to get to the main server.", NamedTextColor.RED))
         }
@@ -206,16 +211,16 @@ class QueuePlugin
             val main = server("main-server") ?: return
             val player =
                 synchronized(lock) {
-                    if (connecting != null) return
-                    val next = queue.next(System.currentTimeMillis()) ?: return
+                    if (connecting.size >= maxConnecting) return
+                    val next = queue.next(System.currentTimeMillis(), connecting) ?: return
                     val online = proxy.getPlayer(next).orElse(null)
                     // Gone without a disconnect event: left at the head, they would stall everyone behind.
-                    if (online == null) queue.leave(next, System.currentTimeMillis()) else connecting = next
+                    if (online == null) queue.leave(next, System.currentTimeMillis()) else connecting.add(next)
                     online
                 } ?: return
             player.createConnectionRequest(main).connect().whenComplete { result, error ->
                 synchronized(lock) {
-                    connecting = null
+                    connecting.remove(player.uniqueId)
                     if (error != null || !result.isSuccessful) handleFailure(player, result)
                 }
             }
