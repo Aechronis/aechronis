@@ -31,7 +31,7 @@ object PlayerTargets {
             .filter { it.startsWith(prefix, ignoreCase = true) }
             .toList()
 
-    internal fun resolve(
+    fun resolve(
         target: String,
         players: Collection<Player>,
     ): kotlin.collections.List<Player>? = players.firstOrNull { it.username.equals(target, ignoreCase = true) }?.let(::listOf)

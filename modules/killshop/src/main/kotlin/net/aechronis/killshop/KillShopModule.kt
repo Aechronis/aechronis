@@ -1,5 +1,6 @@
 package net.aechronis.killshop
 
+import net.aechronis.killshop.commands.KillPoints
 import net.aechronis.killshop.commands.Shop
 import net.aechronis.server.modules.AechronisModule
 import net.aechronis.server.modules.ModuleCommands
@@ -29,6 +30,7 @@ class KillShopModule : AechronisModule {
                 context.peekTransientState(COOLDOWNS_STATE_KEY) ?: context.peekTransientState(LEGACY_COOLDOWNS_STATE_KEY),
             )
             ModuleCommands.register(Shop())
+            ModuleCommands.register(KillPoints())
         }
     }
 
