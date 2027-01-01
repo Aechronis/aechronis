@@ -8,7 +8,7 @@ const iterationsDir = fileURLToPath(new URL('../src/iterations/', import.meta.ur
 // One entry per folder in src/iterations. "current": true in iteration.json puts
 // that iteration in the top bar and first in the sidebar; the rest are archives.
 const pages = [
-  ['overview', 'Overview'], ['server-updates', 'Server updates'], ['weapons', 'Weapons'], ['combat', 'Weapons'], ['vehicles', 'Vehicles'],
+  ['overview', 'Overview'], ['server-updates', 'Server updates'], ['weapons', 'Weapons'], ['armor', 'Armor'], ['vehicles', 'Vehicles'],
     ['buildings', 'Buildings'], ['stats', 'Stats'], ['war-maps', 'Maps'],
 ]
 // Newest first; an iteration missing here goes on top.

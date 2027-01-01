@@ -7,10 +7,19 @@ export const compact = data => JSON.stringify(data, (_, value) => typeof value =
 
 // Minecraft cuboids use 0..16 UV coordinates, independent of texture resolution.
 export function exportItemModel(pack, id, output, outputId = id) {
-  const model = JSON.parse(readFileSync(join(pack, `models/item/${id}.json`), 'utf8'))
+  const load = name => JSON.parse(readFileSync(join(pack, `models/item/${name}.json`), 'utf8'))
+  let model = load(id)
+  // A model may only override display settings and take its geometry from a parent.
+  // Textures can come from either side, with the child's taking priority.
+  for (let parent = model.parent; parent?.includes('item/');) {
+    const base = load(parent.split('item/')[1])
+    model = { ...base, ...model, textures: { ...base.textures, ...model.textures } }
+    parent = base.parent
+  }
   const meshes = []
   for (const [key, path] of Object.entries(model.textures).filter(([key]) => key !== 'particle')) {
-    const texture = `${outputId}-${key}.png`
+    // Named after the source file, so models sharing an atlas download it once.
+    const texture = `${path.split(':')[1].replaceAll('/', '-')}.png`
     const source = join(pack, `textures/${path.split(':')[1]}.png`)
     copyFileSync(source, join(output, texture))
     const animation = existsSync(`${source}.mcmeta`)

@@ -120,7 +120,7 @@ object Armor {
                 "heavy-chestplate",
                 "Heavy Chestplate",
                 EquipmentSlot.CHESTPLATE,
-                points = 7F,
+                points = 7.5F,
                 toughness = 0F,
                 speed = -0.075F,
                 lore = heavyLore,

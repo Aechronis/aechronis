@@ -5,6 +5,7 @@ node_modules/
 # Generated from server definitions and source models before dev/build.
 .vitepress/theme/weapons.json
 src/iterations/*/weapons.md
+src/iterations/*/armor.md
 src/public/iterations/*/weapons/
 .vitepress/theme/vehicles.json
 src/iterations/*/vehicles.md

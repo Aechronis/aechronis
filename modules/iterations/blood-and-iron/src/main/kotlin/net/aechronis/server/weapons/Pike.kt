@@ -24,7 +24,7 @@ import java.util.WeakHashMap
 
 private const val REACH = 3.0
 private const val BRACED_REACH = 6.5
-private const val HORSE_DAMAGE_MULTIPLIER = 1.5f
+private const val HORSE_DAMAGE_MULTIPLIER = 3.5f
 private const val BRACED_PLAYER_DAMAGE_MULTIPLIER = 0.5f
 private const val UNHORSED_MILLIS = 15_000L
 private const val BRACE_TICKS = 40L
@@ -50,7 +50,7 @@ internal val pike =
                 ability("Braced hits deal half damage to players"),
                 ability("Braced hits on a horse or its rider dismount"),
                 ability("Dismounted riders cannot mount for 15s"),
-                ability("+50% damage to horses"),
+                ability("Kills a horse in 3 hits"),
                 ability("Cannot be used while mounted"),
             ),
         itemModel = model("pike"),

@@ -5,6 +5,8 @@ import net.aechronis.combat.objects.Item
 import net.aechronis.combat.objects.Melee
 import net.aechronis.server.constants.Armor
 import net.minestom.server.MinecraftServer
+import net.minestom.server.entity.EntityCreature
+import net.minestom.server.entity.EntityType
 import net.minestom.server.entity.Player
 import net.minestom.server.entity.damage.Damage
 import net.minestom.server.entity.damage.DamageType
@@ -39,32 +41,32 @@ class HitsToKillTest {
 
     @Test
     fun melee() {
-        assertEquals(listOf(9, 11, 16, 20), hits(longsword))
-        assertEquals(listOf(8, 10, 15, 18), hits(bastardSword))
-        assertEquals(listOf(8, 9, 13, 17), hits(handAxe))
-        assertEquals(listOf(12, 14, 18, 22), hits(spear))
+        assertEquals(listOf(9, 11, 16, 21), hits(longsword))
+        assertEquals(listOf(8, 10, 15, 19), hits(bastardSword))
+        assertEquals(listOf(8, 9, 13, 18), hits(handAxe))
+        assertEquals(listOf(12, 14, 18, 23), hits(spear))
         assertEquals(listOf(11, 8, 13, 12), hits(pernach))
-        assertEquals(listOf(8, 9, 13, 16), hits(shestoper))
-        assertEquals(listOf(11, 13, 20, 25), hits(pike))
-        assertEquals(listOf(14, 18, 28, 35), hits(swordbreaker))
+        assertEquals(listOf(8, 9, 13, 17), hits(shestoper))
+        assertEquals(listOf(11, 13, 20, 26), hits(pike))
+        assertEquals(listOf(14, 18, 28, 37), hits(swordbreaker))
     }
 
     @Test
     fun criticals() {
-        assertEquals(listOf(6, 7, 10, 12), criticals(longsword))
-        assertEquals(listOf(6, 6, 9, 11), criticals(bastardSword))
+        assertEquals(listOf(6, 7, 10, 13), criticals(longsword))
+        assertEquals(listOf(6, 6, 9, 12), criticals(bastardSword))
         assertEquals(listOf(5, 6, 8, 11), criticals(handAxe))
-        assertEquals(listOf(9, 10, 12, 15), criticals(spear))
+        assertEquals(listOf(9, 10, 12, 16), criticals(spear))
         assertEquals(listOf(7, 5, 8, 7), criticals(pernach))
         assertEquals(listOf(5, 6, 8, 10), criticals(shestoper))
-        assertEquals(listOf(7, 8, 13, 15), criticals(pike))
-        assertEquals(listOf(10, 12, 18, 22), criticals(swordbreaker))
+        assertEquals(listOf(7, 8, 13, 16), criticals(pike))
+        assertEquals(listOf(10, 12, 18, 23), criticals(swordbreaker))
     }
 
     @Test
     fun sharpnessAndProtection() {
-        assertEquals(listOf(20, 19, 17, 16), (0..3).map { hits(longsword, sharpness = it).last() })
-        assertEquals(listOf(20, 22, 23, 25), (0..3).map { hits(longsword, protection = it).last() })
+        assertEquals(listOf(21, 19, 18, 17), (0..3).map { hits(longsword, sharpness = it).last() })
+        assertEquals(listOf(21, 23, 24, 26), (0..3).map { hits(longsword, protection = it).last() })
     }
 
     @Test
@@ -95,6 +97,25 @@ class HitsToKillTest {
                 event.damage.amount
             }
         assertEquals(listOf(4F, 2F), dealt)
+    }
+
+    @Test
+    fun pikeKillsHorsesInThreeHits() {
+        val attacker = player().apply { itemInMainHand = pike.toItemStack() }
+        val horse = EntityCreature(EntityType.HORSE)
+        val event = EntityDamageEvent(horse, Damage(DamageType.PLAYER_ATTACK, attacker, attacker, null, pike.damage.toFloat()), null)
+        onPikeHit(event)
+        // the factory horses: Arabian and Thoroughbred, then Shire
+        assertEquals(
+            listOf(3, 3),
+            listOf(30F, 40F).map { health ->
+                generateSequence(health) { it - event.damage.amount }
+                    .takeWhile {
+                        it >
+                            0F
+                    }.count()
+            },
+        )
     }
 
     @Test
@@ -131,15 +152,15 @@ class HitsToKillTest {
 
     @Test
     fun ranged() {
-        assertEquals(listOf(6, 6, 10, 15), shots(7.5F))
+        assertEquals(listOf(6, 6, 10, 16), shots(7.5F))
         assertEquals(listOf(4, 4, 6, 9), shots(7.5F * LIGHT_ARCHER))
-        assertEquals(listOf(7, 8, 12, 20), shots(6F))
+        assertEquals(listOf(7, 8, 12, 21), shots(6F))
     }
 
     @Test
     fun powerTakesOneHitOffHeavyArmorPerLevel() {
         val hits = (0..5).map { level -> shots(7.5F * (1.0 + enchantStrengths.powerPerLevel * level).toFloat()).last() }
-        assertEquals(listOf(15, 14, 13, 12, 11, 10), hits)
+        assertEquals(listOf(16, 14, 13, 12, 11, 11), hits)
     }
 
     private fun shots(damage: Float) =

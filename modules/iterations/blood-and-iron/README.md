@@ -32,7 +32,7 @@ module calls with one line in `initialize`.
 - Players have 40 HP. Armor uses vanilla math. Speed penalties are per piece and add up to
   -25% (heavy); medium and light have none, and there is no separate set penalty.
 - A full heavy set takes 25% less projectile damage, after armor.
-- Balance target: a longsword kills full heavy armor in 12 critical hits. `HitsToKillTest` holds the hit counts.
+- Balance target: a longsword kills full heavy armor in 13 critical hits. `HitsToKillTest` holds the hit counts.
 
 ## Combat test
 
