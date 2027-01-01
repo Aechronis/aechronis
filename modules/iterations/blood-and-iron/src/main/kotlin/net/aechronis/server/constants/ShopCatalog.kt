@@ -77,6 +77,7 @@ object ShopCatalog {
                 bandage.toItemStack().withAmount(16) to 0,
                 steak to 0,
                 ItemStack.of(Material.OAK_FENCE, 16) to 0,
+                ItemStack.of(Material.IRON_PICKAXE) to 0,
             ),
             // cavalry
             row(
